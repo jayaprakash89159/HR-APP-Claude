@@ -68,3 +68,79 @@ class PayrollAdminCrudTests(TestCase):
     def test_formula_evaluator_rejects_attribute_access(self):
         with self.assertRaises(UnsafeFormulaError):
             evaluate_formula("__import__('os').system('whoami')", {})
+
+
+from django.test import TestCase, RequestFactory
+
+from apps.audit.models import AuditLog
+from apps.authentication.models import User
+from apps.employees.models import CostCenter, Department, Designation, Employee, Location
+from apps.payroll.models import PayrollPeriod, PayslipRecord
+from apps.payroll.period_views import PayrollPeriodTransitionView
+
+
+class PayrollTransitionAuditTests(TestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.user = User.objects.create_user(email='payroll@example.com', password='StrongPass!123')
+        self.user.role = 'payroll_admin'
+        self.user.save()
+
+        self.department = Department.objects.create(name='Engineering', code='ENG', description='Engineering')
+        self.location = Location.objects.create(
+            name='HQ', code='HQ1', address='Main Street', city='Hyderabad', state='TS',
+            country='India', pincode='500001', geo_fence_radius=200,
+        )
+        self.designation = Designation.objects.create(
+            name='Software Engineer', department=self.department, grade='G1', level=1,
+        )
+        self.cost_center = CostCenter.objects.create(name='Product', code='PC1', department=self.department)
+        self.employee = Employee.objects.create(
+            employee_id='EMP9001', employee_code='EMP9001', first_name='Ashok', last_name='Test',
+            official_email='ashok.test@company.com', personal_email='ashok.personal@company.com',
+            mobile='9000000009', gender='M', date_of_birth='1992-01-01', joining_date='2022-01-01',
+            department=self.department, designation=self.designation, location=self.location,
+            cost_center=self.cost_center,
+        )
+
+        self.period = PayrollPeriod.objects.create(
+            name='Payroll 2026-08', month=8, year=2026,
+            from_date='2026-08-01', to_date='2026-08-31', status='approved',
+        )
+        PayslipRecord.objects.create(
+            payroll_period=self.period,
+            employee=self.employee,
+            payslip_number='PS202608EMP9001',
+            status='approved',
+            total_working_days=22,
+            net_salary=37000.00,
+        )
+
+    def test_release_transition_records_audit_log(self):
+        request = self.factory.post(
+            f'/api/payroll/periods/{self.period.pk}/transition/',
+            {'action': 'release', 'remarks': 'Approved and released'},
+        )
+        request.user = self.user
+
+        response = PayrollPeriodTransitionView.as_view()(request, pk=str(self.period.pk))
+
+        self.assertEqual(response.status_code, 200)
+        self.period.refresh_from_db()
+        self.assertEqual(self.period.status, 'released')
+        self.assertTrue(AuditLog.objects.filter(user=self.user, path__icontains='transition').exists())
+
+    def test_repeated_release_is_blocked_by_status_guard(self):
+        self.period.status = 'released'
+        self.period.save(update_fields=['status'])
+
+        request = self.factory.post(
+            f'/api/payroll/periods/{self.period.pk}/transition/',
+            {'action': 'release', 'remarks': 'Repeat release attempt'},
+        )
+        request.user = self.user
+
+        response = PayrollPeriodTransitionView.as_view()(request, pk=str(self.period.pk))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('Cannot release a period in released status.', response.data['error'])

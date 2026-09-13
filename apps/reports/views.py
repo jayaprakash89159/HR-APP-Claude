@@ -139,7 +139,7 @@ def attendance_report(request):
     date_to = request.GET.get('date_to', today.isoformat())
     dept_id = request.GET.get('department', '')
     status_filter = request.GET.get('status', '')
-    emp_id = request.GET.get('employee_id', '')
+    emp_id = request.GET.get('employee_id') or request.GET.get('candidate_id', '')
 
     qs = Attendance.objects.filter(approval_status='approved').select_related('employee', 'employee__department', 'employee__designation').order_by('-date', 'employee__first_name')
     if date_from:
@@ -161,6 +161,8 @@ def attendance_report(request):
         'date_to': date_to,
         'dept_id': dept_id,
         'status_filter': status_filter,
+        'employee_id': emp_id,
+        'candidate_id': emp_id,
         'departments': Department.objects.filter(is_active=True).order_by('name'),
         'employees': Employee.objects.filter(status='active').order_by('first_name', 'last_name'),
         'export_csv_url': reverse('reports:attendance_export_csv'),
@@ -304,8 +306,9 @@ def _build_att_qs(request):
         qs = qs.filter(status=request.GET['status'])
     if request.GET.get('department'):
         qs = qs.filter(employee__department_id=request.GET['department'])
-    if request.GET.get('employee_id'):
-        qs = qs.filter(employee_id=request.GET['employee_id'])
+    selected_employee = request.GET.get('employee_id') or request.GET.get('candidate_id')
+    if selected_employee:
+        qs = qs.filter(employee_id=selected_employee)
     return qs
 
 

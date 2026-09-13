@@ -1,3 +1,5 @@
+import json
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -40,23 +42,50 @@ class PayrollPeriodTransitionView(APIView):
         'lock': ('paid', 'locked'),
     }
 
+    def _log_transition(self, request, period, action, response_status, details=None):
+        try:
+            from apps.audit.models import AuditLog
+            payload = {
+                'period_id': str(period.pk),
+                'action': action,
+                'status': period.status,
+                'details': details or {},
+            }
+            AuditLog.objects.create(
+                user=request.user,
+                action=action[:10],
+                path=request.path[:500],
+                ip_address=request.META.get('REMOTE_ADDR', '')[:45],
+                user_agent=request.META.get('HTTP_USER_AGENT', '')[:500],
+                request_body=json.dumps(payload)[:1000],
+                response_status=response_status,
+            )
+        except Exception:
+            pass
+
     def post(self, request, pk):
         action = request.data.get('action')
         if action not in self.transitions:
-            return Response({'error': 'Unsupported payroll action.'}, status=status.HTTP_400_BAD_REQUEST)
+            response = Response({'error': 'Unsupported payroll action.'}, status=status.HTTP_400_BAD_REQUEST)
+            self._log_transition(request, PayrollPeriod.objects.filter(pk=pk).first(), action or 'invalid', response.status_code, {'reason': 'unsupported_action'})
+            return response
 
         with transaction.atomic():
             try:
                 period = PayrollPeriod.objects.select_for_update().get(pk=pk)
             except PayrollPeriod.DoesNotExist:
-                return Response({'error': 'Payroll period not found.'}, status=status.HTTP_404_NOT_FOUND)
+                response = Response({'error': 'Payroll period not found.'}, status=status.HTTP_404_NOT_FOUND)
+                self._log_transition(request, None, action, response.status_code, {'reason': 'period_not_found'})
+                return response
 
             expected, target = self.transitions[action]
             if period.status != expected:
-                return Response(
+                response = Response(
                     {'error': f'Cannot {action} a period in {period.status} status.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+                self._log_transition(request, period, action, response.status_code, {'reason': 'status_guard_failed', 'expected': expected, 'actual': period.status})
+                return response
 
             if action == 'process':
                 active_employees = PayrollPeriodTransitionView._active_employee_ids()
@@ -71,19 +100,25 @@ class PayrollPeriodTransitionView(APIView):
                 )
                 missing = active_employees - configured_employees
                 if missing:
-                    return Response(
+                    response = Response(
                         {'error': 'Every active employee needs an effective salary record.', 'missing_employee_ids': [str(employee_id) for employee_id in missing]},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                    self._log_transition(request, period, action, response.status_code, {'reason': 'missing_salary', 'missing_employee_ids': [str(employee_id) for employee_id in missing]})
+                    return response
                 period.status = 'processing'
                 period.save(update_fields=['status'])
                 try:
                     period = process_payroll_period(period.pk, request.user)
                 except PayrollCalculationError as exc:
-                    return Response({'error': str(exc), 'details': exc.details}, status=status.HTTP_400_BAD_REQUEST)
+                    response = Response({'error': str(exc), 'details': exc.details}, status=status.HTTP_400_BAD_REQUEST)
+                    self._log_transition(request, period, action, response.status_code, {'reason': 'payroll_calculation_failed', 'details': exc.details})
+                    return response
 
             if action in ('approve', 'release', 'mark_paid', 'lock') and not period.payslips.exists():
-                return Response({'error': 'The period has no payslips.'}, status=status.HTTP_400_BAD_REQUEST)
+                response = Response({'error': 'The period has no payslips.'}, status=status.HTTP_400_BAD_REQUEST)
+                self._log_transition(request, period, action, response.status_code, {'reason': 'no_payslips'})
+                return response
 
             now = timezone.now()
             period.status = target
@@ -101,7 +136,9 @@ class PayrollPeriodTransitionView(APIView):
             period.remarks = request.data.get('remarks', period.remarks)
             period.save()
 
-        return Response(PayrollPeriodSerializer(period).data)
+        response = Response(PayrollPeriodSerializer(period).data)
+        self._log_transition(request, period, action, response.status_code, {'remarks': request.data.get('remarks', '')})
+        return response
 
     @staticmethod
     def _active_employee_ids():
