@@ -18,6 +18,112 @@ from apps.employees.models import Employee
 
 
 @extend_schema(request=None, responses=None)
+class ManualAttendanceMarkView(APIView):
+    """Allow managers/HR/admin to mark attendance for employees without employee login."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        allow_roles = (
+            'manager', 'reporting_manager', 'project_manager',
+            'super_admin', 'hr_admin', 'hr_executive', 'auditor'
+        )
+        if not (user.is_manager or user.is_reporting_manager or user.is_project_manager or user.has_role(*allow_roles)):
+            return Response({'error': 'Permission denied for manual attendance marking'}, status=403)
+
+        employee_id = request.data.get('employee_id')
+        employee_code = request.data.get('employee_code')
+        attendance_date = request.data.get('date') or timezone.now().date().isoformat()
+        status = request.data.get('status', 'present')
+
+        if employee_id:
+            try:
+                employee = Employee.objects.get(id=employee_id)
+            except Employee.DoesNotExist:
+                return Response({'error': 'Employee not found'}, status=404)
+        elif employee_code:
+            try:
+                employee = Employee.objects.get(employee_code=employee_code)
+            except Employee.DoesNotExist:
+                return Response({'error': 'Employee not found'}, status=404)
+        else:
+            return Response({'error': 'employee_id or employee_code is required'}, status=400)
+
+        if user.is_manager or user.is_reporting_manager or user.is_project_manager:
+            try:
+                manager_emp = user.employee_profile
+                if employee.reporting_manager_id != manager_emp.id and employee.id != manager_emp.id:
+                    return Response({'error': 'You can only mark attendance for your team or yourself'}, status=403)
+            except Exception:
+                return Response({'error': 'Manager profile not found'}, status=400)
+
+        try:
+            att_date = timezone.datetime.strptime(attendance_date, '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'error': 'Invalid date format. Use YYYY-MM-DD'}, status=400)
+
+        clock_in = request.data.get('clock_in')
+        clock_out = request.data.get('clock_out')
+        source = request.data.get('source', 'admin')
+
+        if clock_in:
+            try:
+                clock_in_dt = timezone.datetime.fromisoformat(clock_in.replace('Z', '+00:00'))
+                if timezone.is_naive(clock_in_dt):
+                    clock_in_dt = timezone.make_aware(clock_in_dt)
+            except ValueError:
+                return Response({'error': 'Invalid clock_in timestamp'}, status=400)
+        else:
+            clock_in_dt = None
+
+        if clock_out:
+            try:
+                clock_out_dt = timezone.datetime.fromisoformat(clock_out.replace('Z', '+00:00'))
+                if timezone.is_naive(clock_out_dt):
+                    clock_out_dt = timezone.make_aware(clock_out_dt)
+            except ValueError:
+                return Response({'error': 'Invalid clock_out timestamp'}, status=400)
+        else:
+            clock_out_dt = None
+
+        attendance, created = Attendance.objects.update_or_create(
+            employee=employee,
+            date=att_date,
+            defaults={
+                'status': status,
+                'clock_in': clock_in_dt,
+                'clock_out': clock_out_dt,
+                'clock_in_source': source,
+                'clock_out_source': source,
+                'approval_status': 'approved',
+                'approved_by': user,
+                'approved_at': timezone.now(),
+                'remarks': request.data.get('remarks', ''),
+                'admin_remarks': request.data.get('admin_remarks', ''),
+            }
+        )
+
+        if attendance.clock_in and attendance.clock_out:
+            total_minutes = int((attendance.clock_out - attendance.clock_in).total_seconds() / 60)
+            attendance.total_working_minutes = total_minutes
+            attendance.effective_working_minutes = max(0, total_minutes - (attendance.total_break_minutes or 0))
+            attendance.save(update_fields=['total_working_minutes', 'effective_working_minutes', 'status', 'approval_status', 'approved_by', 'approved_at'])
+
+        return Response({
+            'success': True,
+            'created': created,
+            'employee_id': str(employee.id),
+            'employee_code': employee.employee_code,
+            'date': att_date.isoformat(),
+            'status': attendance.status,
+            'approval_status': attendance.approval_status,
+            'clock_in': attendance.clock_in.isoformat() if attendance.clock_in else None,
+            'clock_out': attendance.clock_out.isoformat() if attendance.clock_out else None,
+            'message': 'Attendance marked successfully by manager/HR'
+        }, status=201 if created else 200)
+
+
+@extend_schema(request=None, responses=None)
 class ClockInView(APIView):
     """Mobile and Web clock-in with GPS and selfie"""
     permission_classes = [permissions.IsAuthenticated]

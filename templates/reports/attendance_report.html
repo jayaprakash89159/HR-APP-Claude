@@ -35,9 +35,9 @@
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Candidate / Employee</label>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Employees</label>
                 <select name="employee_id" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500">
-                    <option value="">All Candidates</option>
+                    <option value="">All Employees</option>
                     {% for emp in employees %}
                     <option value="{{ emp.id }}" {% if employee_id == emp.id|stringformat:"s" %}selected{% endif %}>{{ emp.get_full_name }}</option>
                     {% endfor %}
