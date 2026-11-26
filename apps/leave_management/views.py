@@ -297,31 +297,48 @@ class HolidaysAPIView(APIView):
 
 @extend_schema(request=None, responses=None)
 class LeavePendingApprovalsAPIView(APIView):
+    """Leave applications for an approver.
+
+    ?status=pending (default) is the approval queue; approved / rejected /
+    cancelled / all return history for the tabs on the approvals page.
+    Managers see their team; HR/admin see everyone, except that pending items
+    routed to another person's manager stay out of their queue.
+    """
     permission_classes = [permissions.IsAuthenticated]
+    STATUSES = ('pending', 'approved', 'rejected', 'cancelled')
 
     def get(self, request):
         if not getattr(request.user, 'can_approve_leaves', False):
             return Response({'error': 'Permission denied'}, status=403)
         user = request.user
+        wanted = request.query_params.get('status', 'pending')
+        if wanted != 'all' and wanted not in self.STATUSES:
+            return Response({'error': 'status must be pending, approved, rejected, cancelled or all'}, status=400)
+
+        qs = LeaveApplication.objects.select_related('employee', 'employee__department', 'employee__reporting_manager',
+                                                     'leave_type').order_by('-created_at')
+        if wanted != 'all':
+            qs = qs.filter(status=wanted)
         if user.is_admin_portal:
-            qs = LeaveApplication.objects.filter(status='pending').filter(
-                approval_policy.hr_queue_filter(user)).select_related(
-                'employee', 'leave_type', 'employee__department').order_by('-created_at')
+            # Hide only pending items that belong to another approver's queue.
+            qs = qs.filter(~Q(status='pending') | approval_policy.hr_queue_filter(user))
         else:
             try:
                 manager_emp = user.employee_profile
-                team = Employee.objects.filter(reporting_manager=manager_emp)
-                qs = LeaveApplication.objects.filter(
-                    employee__in=team,
-                    status='pending',
-                    current_approval_level=1
-                ).select_related('employee', 'leave_type').order_by('-created_at')
             except Exception:
                 return Response([])
+            qs = qs.filter(employee__reporting_manager=manager_emp)
+            if approval_policy.leave_approval_levels() == 2:
+                # With two levels, items the manager already approved wait for HR.
+                qs = qs.filter(~Q(status='pending') | Q(current_approval_level=1))
+
+        is_hr = getattr(user, 'can_manage_employees', False)
         result = []
-        for app in qs[:50]:
+        for app in qs[:200]:
             d = LeaveApplicationSerializer.serialize(app)
             d['employee_name'] = app.employee.get_full_name()
             d['department'] = app.employee.department.name if app.employee.department else '—'
+            d['can_review'] = (app.status == 'pending'
+                               and approval_policy.can_approve(user, app.employee, hr_allowed=is_hr))
             result.append(d)
         return Response(result)

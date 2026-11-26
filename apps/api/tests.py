@@ -147,7 +147,9 @@ class LifecyclePermissionTests(BaseFixture):
         self.assertEqual(response.status_code, 404)
 
 
+@override_settings(APPROVALS_MANAGER_ONLY=False, LEAVE_APPROVAL_LEVELS=2)
 class LeaveApprovalTests(BaseFixture):
+    """Default two-level policy (pinned so a local .env cannot change it)."""
     def setUp(self):
         super().setUp()
         self.leave_type = LeaveType.objects.create(name='Casual', code='CL', category='casual',
@@ -331,6 +333,17 @@ class ManagerOnlyApprovalPolicyTests(BaseFixture):
         self.balance.refresh_from_db()
         self.assertEqual(self.app.status, 'approved')
         self.assertEqual(self.balance.availed, Decimal('2'))
+
+    def test_approvals_page_history_tabs(self):
+        self.client_for(self.manager_user).patch(self.leave_url, {'status': 'approved'}, format='json')
+        manager = self.client_for(self.manager_user)
+        approved = manager.get('/api/v1/leave/pending-approvals/?status=approved').data
+        self.assertEqual([item['id'] for item in approved], [str(self.app.id)])
+        self.assertFalse(approved[0]['can_review'])
+        self.assertEqual(manager.get('/api/v1/leave/pending-approvals/').data, [])
+        everything = manager.get('/api/v1/leave/pending-approvals/?status=all').data
+        self.assertEqual(len(everything), 1)
+        self.assertEqual(manager.get('/api/v1/leave/pending-approvals/?status=bogus').status_code, 400)
 
     def test_admin_and_hr_cannot_approve_or_see_managed_leave(self):
         for user in (self.admin_user, self.hr_user):
