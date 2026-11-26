@@ -133,7 +133,8 @@ class PayrollPeriodTransitionView(APIView):
                 apply_loan_repayments(period)
             elif action == 'release':
                 period.released_at, period.released_by = now, request.user
-                period.payslips.filter(status='approved').update(status='released', released_at=now, released_by=request.user)
+                period.payslips.filter(status='approved').update(
+                    status='released', released_at=now, released_by=request.user, payslip_pdf='')
             elif action == 'mark_paid':
                 period.paid_at, period.paid_by = now, request.user
                 period.payslips.filter(status__in=('approved', 'released')).update(status='paid')

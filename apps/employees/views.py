@@ -301,7 +301,7 @@ class EmployeeLifecycleAPIView(APIView):
             exit_case = getattr(employee, 'exit_case', None)
             if not exit_case:
                 return Response({'error': 'Create an exit case first'}, status=400)
-            amount_keys = ('payable_salary', 'leave_encashment', 'gratuity', 'notice_recovery', 'loan_recovery', 'other_adjustments')
+            amount_keys = ('payable_salary', 'leave_encashment', 'gratuity', 'statutory_deductions', 'notice_recovery', 'loan_recovery', 'other_adjustments')
             if not any(str(request.data.get(key, '')).strip() for key in amount_keys):
                 # No amounts entered: calculate salary, encashment, gratuity, notice and loan recovery.
                 from apps.payroll.services.settlement import compute_final_settlement
@@ -315,7 +315,8 @@ class EmployeeLifecycleAPIView(APIView):
                 except InvalidOperation:
                     return Response({'error': 'Settlement amounts must be numbers'}, status=400)
             values.pop('net_payable', None)
-            net = values['payable_salary'] + values['leave_encashment'] + values['gratuity'] - values['notice_recovery'] - values['loan_recovery'] + values['other_adjustments']
+            from apps.payroll.services.settlement import settlement_net
+            net = settlement_net(values)
             settlement, _ = EmployeeFinalSettlement.objects.update_or_create(exit_case=exit_case, defaults={**values, 'net_payable': net, 'status': 'pending_approval'})
             workflow = self._create_workflow(employee, 'employee_final_settlement', settlement.id, request.user, net)
             return Response({'id': str(settlement.id), 'status': settlement.status, 'net_payable': str(settlement.net_payable), 'workflow_id': str(workflow.id)}, status=201)

@@ -9,7 +9,10 @@ from apps.employees.models import Employee
 from apps.leave_management.models import LeaveApplication
 
 from ..models import PayslipRecord, PayrollPeriod
-from .adjustments import loan_deductions, period_adjustments, refresh_revision_arrears, salary_for
+from .adjustments import (
+    FIXED_FIELDS, fixed_monthly, loan_deductions, period_adjustments, refresh_revision_arrears, salary_for,
+    salary_timeline,
+)
 from .formula import UnsafeFormulaError, evaluate_formula
 from .policy import employee_working_dates, statutory_setting
 from .statutory import calculate_statutory, statutory_wages
@@ -18,6 +21,8 @@ from .tax import monthly_tds
 
 CENT = Decimal('0.01')
 ZERO = Decimal('0')
+HALF = Decimal('0.5')
+ONE = Decimal('1')
 PAYABLE_STATUSES = ('active', 'on_leave')
 PRESENT_STATUSES = ('present', 'late_mark', 'on_duty', 'work_from_home', 'comp_off')
 
@@ -47,8 +52,19 @@ def process_payroll_period(period_id, user):
         setting = statutory_setting(period.to_date)
         errors = []
         calculated = []
+        employees = list(payroll_employees(period))
 
-        for employee in payroll_employees(period):
+        pending = pending_approvals(period, employees)
+        if pending:
+            attendance_count = sum(item['pending_attendance'] for item in pending)
+            leave_count = sum(item['pending_leave'] for item in pending)
+            raise PayrollCalculationError(
+                f'{attendance_count} attendance record(s) and {leave_count} leave application(s) in this period are '
+                'still pending approval. Payroll pays only approved attendance and leave, so pending days would be '
+                'treated as loss of pay. Approve or reject them, then process again.',
+                {'pending_approvals': pending})
+
+        for employee in employees:
             salary = salary_for(employee, period)
             if salary is None:
                 errors.append({'employee_id': str(employee.id), 'employee_code': employee.employee_code, 'error': 'No effective salary record.'})
@@ -101,12 +117,13 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
     leave = LeaveApplication.objects.filter(
         employee=employee, status='approved', from_date__lte=period.to_date, to_date__gte=period.from_date
     ).select_related('leave_type')
-    leave_dates = {}
+    leave_parts = {}
     for application in leave:
         current = max(application.from_date, period.from_date)
         end = min(application.to_date, period.to_date)
         while current <= end:
-            leave_dates[current] = application.leave_type.category
+            leave_parts.setdefault(current, []).append(
+                (application.leave_type.category, _leave_fraction(application, current)))
             current += timedelta(days=1)
 
     present = ZERO
@@ -115,50 +132,84 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
     lop_leave = ZERO
     absent = ZERO
     overtime_minutes = 0
+    day_payable = {}
+    day_unpaid = {}
     for current in employed_dates:
         record = attendance_by_date.get(current)
+        worked = ZERO
         if record and record.status == 'half_day':
-            half_days += Decimal('0.5')
+            worked = HALF
+            half_days += HALF
         elif record and record.status in PRESENT_STATUSES:
-            present += Decimal('1')
-        elif current in leave_dates:
-            if leave_dates[current] == 'loss_of_pay':
-                lop_leave += Decimal('1')
+            worked = ONE
+            present += ONE
+        # Whatever part of the day was not worked is covered by leave (a
+        # half-day leave covers 0.5); anything still uncovered is absence.
+        remaining = ONE - worked
+        paid_part = lop_part = ZERO
+        for category, fraction in leave_parts.get(current, ()):
+            take = min(fraction, remaining - paid_part - lop_part)
+            if take <= 0:
+                break
+            if category == 'loss_of_pay':
+                lop_part += take
             else:
-                paid_leave += Decimal('1')
-        else:
-            absent += Decimal('1')
+                paid_part += take
+        absent_part = remaining - paid_part - lop_part
+        paid_leave += paid_part
+        lop_leave += lop_part
+        absent += absent_part
+        day_payable[current] = worked + paid_part
+        day_unpaid[current] = lop_part + absent_part
     for record in attendance_by_date.values():
         if first_day <= record.date <= last_day:
             overtime_minutes += record.overtime_minutes or 0
 
     payable_days = present + half_days + paid_leave
-    # half_days already holds 0.5 per half-day, so the unpaid half is the same amount.
-    lop_days = lop_leave + absent + half_days
+    lop_days = lop_leave + absent
     working_days = Decimal(len(working_dates))
     not_employed_days = working_days - Decimal(len(employed_dates))
     monthly_factor = payable_days / working_days if working_days else ZERO
 
-    monthly_ctc = Decimal(salary.monthly_ctc)
-    basic = _money(Decimal(salary.basic) * monthly_factor)
-    hra = _money(Decimal(salary.hra) * monthly_factor)
-    special = _money(Decimal(salary.special_allowance) * monthly_factor)
-    medical = _money(Decimal(salary.medical_allowance) * monthly_factor)
-    conveyance = _money(Decimal(salary.conveyance_allowance) * monthly_factor)
+    # Each day is paid at the salary in force that day, so a mid-month
+    # revision only changes pay from its effective date.
+    timeline = salary_timeline(employee, period.from_date, period.to_date, fallback=salary)
+    primary = timeline(last_day) or salary
+    earned = {field: ZERO for field in FIXED_FIELDS}
+    lop_amount = ZERO
+    segments = {}
+    for day in employed_dates:
+        day_salary = timeline(day) or salary
+        if working_days:
+            share = day_payable[day] / working_days
+            for field in FIXED_FIELDS:
+                earned[field] += Decimal(getattr(day_salary, field)) * share
+            # Earnings are already prorated by payable days, so LOP is reported
+            # for transparency only and must not be deducted a second time.
+            lop_amount += fixed_monthly(day_salary) * day_unpaid[day] / working_days
+        segment = segments.setdefault(str(day_salary.id), {
+            'salary_id': str(day_salary.id), 'from': day.isoformat(), 'to': day.isoformat(),
+            'monthly_fixed': str(fixed_monthly(day_salary)), 'payable_days': ZERO})
+        segment['to'] = day.isoformat()
+        segment['payable_days'] += day_payable[day]
+
+    monthly_ctc = Decimal(primary.monthly_ctc)
+    basic = _money(earned['basic'])
+    hra = _money(earned['hra'])
+    special = _money(earned['special_allowance'])
+    medical = _money(earned['medical_allowance'])
+    conveyance = _money(earned['conveyance_allowance'])
     fixed_earned = _money(basic + hra + special + medical + conveyance)
     structure_earnings, structure_deductions, structure_details = _calculate_structure_components(
-        salary, basic, monthly_ctc, fixed_earned
+        primary, basic, monthly_ctc, fixed_earned
     )
     structure_earnings = _money(structure_earnings)
-    full_month_fixed = sum((Decimal(getattr(salary, field)) for field in
-                            ('basic', 'hra', 'special_allowance', 'medical_allowance', 'conveyance_allowance')), ZERO)
-    # Earnings are already prorated by payable days, so LOP is reported for
-    # transparency only and must not be deducted a second time.
-    lop_amount = _money(full_month_fixed * (lop_days / working_days)) if working_days else ZERO
+    full_month_fixed = fixed_monthly(primary)
+    lop_amount = _money(lop_amount)
 
     overtime_amount = ZERO
     if setting and setting.overtime_enabled and overtime_minutes and working_days:
-        rate_base = full_month_fixed if setting.overtime_on_gross else Decimal(salary.basic)
+        rate_base = full_month_fixed if setting.overtime_on_gross else Decimal(primary.basic)
         hourly = rate_base / (working_days * daily_hours)
         overtime_amount = _money(hourly * Decimal(overtime_minutes) / 60 * Decimal(setting.overtime_multiplier))
 
@@ -172,7 +223,7 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
     # Statutory wage bases.
     remuneration = fixed_earned + structure_earnings + overtime_amount
     esi_wages = _money(fixed_earned + structure_earnings + overtime_amount + arrears)
-    esi_eligibility = _esi_eligibility_wage(employee, period, salary)
+    esi_eligibility = _esi_eligibility_wage(employee, period, primary)
     statutory = calculate_statutory(
         employee, basic + Decimal(adjustments['arrears_basic']), esi_wages, on_date=period.to_date,
         month=period.month, remuneration=remuneration + arrears, esi_eligibility_gross=esi_eligibility, setting=setting,
@@ -189,16 +240,44 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
         tds, tds_details = monthly_tds(
             employee, period, setting=setting, has_pan=bool(profile and profile.pan_number),
             current={'taxable': taxable_earnings, 'basic': basic, 'hra': hra, 'pt': statutory['professional_tax']},
-            future_monthly={'taxable': future_taxable, 'basic': Decimal(salary.basic), 'hra': Decimal(salary.hra),
+            future_monthly={'taxable': future_taxable, 'basic': Decimal(primary.basic), 'hra': Decimal(primary.hra),
                             'pt': statutory['professional_tax']},
         )
         tds = _money(tds)
 
     other_deductions = _money(structure_deductions + adjustments['other_deductions'])
-    total_deductions = _money(
-        other_deductions + statutory['pf_employee'] + statutory['esi_employee'] + statutory['professional_tax']
-        + tds + statutory['lwf_employee'] + loan_amount + advance_amount
-    )
+    mandatory = _money(statutory['pf_employee'] + statutory['esi_employee'] + statutory['professional_tax']
+                       + tds + statutory['lwf_employee'])
+
+    # Net pay must never be negative. Voluntary recoveries (advance, loan,
+    # other deductions) are reduced first; what is not recovered stays
+    # outstanding for a later month. If statutory deductions alone exceed
+    # gross, the payslip needs a human decision, so the run stops.
+    deferred = {}
+    shortfall = mandatory + other_deductions + loan_amount + advance_amount - gross
+    if shortfall > 0:
+        cut = min(shortfall, advance_amount)
+        if cut:
+            advance_amount -= cut
+            shortfall -= cut
+            loan_entries = _trim_loan_entries(loan_entries, cut, advance=True)
+            deferred['advance'] = str(_money(cut))
+        cut = min(shortfall, loan_amount)
+        if cut:
+            loan_amount -= cut
+            shortfall -= cut
+            loan_entries = _trim_loan_entries(loan_entries, cut, advance=False)
+            deferred['loan'] = str(_money(cut))
+        cut = min(shortfall, other_deductions)
+        if cut:
+            other_deductions -= cut
+            shortfall -= cut
+            deferred['other_deductions_not_recovered'] = str(_money(cut))
+        if shortfall > 0:
+            raise ValueError(
+                f'Statutory deductions ({mandatory}) exceed gross pay ({gross}), so net pay would be negative. '
+                'Review attendance, adjustments and statutory settings for this employee.')
+    total_deductions = _money(mandatory + other_deductions + loan_amount + advance_amount)
     net = _money(gross - total_deductions)
 
     return {
@@ -227,15 +306,16 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
         'tds': tds,
         'lwf_employee': statutory['lwf_employee'],
         'lwf_employer': statutory['lwf_employer'],
-        'loan_deduction': loan_amount,
-        'advance_deduction': advance_amount,
-        'other_deductions': other_deductions,
+        'loan_deduction': _money(loan_amount),
+        'advance_deduction': _money(advance_amount),
+        'other_deductions': _money(other_deductions),
         'lop_amount': lop_amount,
         'total_deductions': total_deductions,
         'net_salary': net,
         'calculation_details': {
             'source': 'approved_attendance_and_leave',
-            'salary_id': str(salary.id),
+            'salary_id': str(primary.id),
+            'salary_segments': [{**seg, 'payable_days': str(seg['payable_days'])} for seg in segments.values()],
             'working_days': len(working_dates),
             'employed_from': first_day.isoformat(),
             'employed_to': last_day.isoformat(),
@@ -245,6 +325,7 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
             'paid_leave_days': str(paid_leave),
             'lop_days': str(lop_days),
             'payable_days': str(payable_days),
+            'payable_by_date': {day.isoformat(): str(value) for day, value in day_payable.items() if value},
             'overtime_minutes': overtime_minutes,
             'monthly_factor': str(monthly_factor),
             'taxable_earnings': str(taxable_earnings),
@@ -254,9 +335,59 @@ def _calculate_employee(employee, salary, period, working_dates=None, setting=No
             'tds': tds_details,
             'adjustments': adjustment_items,
             'loans': loan_entries,
+            'deferred_recoveries': deferred,
             'salary_structure_components': structure_details,
         },
     }
+
+
+def _leave_fraction(application, day):
+    """A leave day counts 0.5 when that end of the application is a half day."""
+    if day == application.from_date and application.from_day_type != 'full_day':
+        return HALF
+    if day == application.to_date and application.to_day_type != 'full_day':
+        return HALF
+    return ONE
+
+
+def _trim_loan_entries(entries, cut, advance):
+    """Reduce this month's instalments by `cut` (latest first) so the loan
+    repayment recorded on approval matches what was actually deducted."""
+    trimmed = []
+    for entry in reversed(entries):
+        is_advance = entry['type'] == 'advance'
+        amount = Decimal(entry['amount'])
+        if cut > 0 and is_advance == advance:
+            take = min(cut, amount)
+            amount -= take
+            cut -= take
+        if amount > 0:
+            trimmed.append({**entry, 'amount': str(_money(amount))})
+    return list(reversed(trimmed))
+
+
+def pending_approvals(period, employees):
+    """Attendance and leave in the period still waiting for approval.
+
+    Payroll pays only approved attendance and leave; anything pending would be
+    treated as absence (loss of pay), so the run is blocked until it is decided.
+    """
+    from django.db.models import Count
+    ids = [employee.id for employee in employees]
+    pending = {}
+
+    def row(code):
+        return pending.setdefault(code, {'employee_code': code, 'pending_attendance': 0, 'pending_leave': 0})
+
+    for item in (Attendance.objects.filter(
+            employee_id__in=ids, date__range=(period.from_date, period.to_date), approval_status='pending')
+            .values('employee__employee_code').annotate(count=Count('id'))):
+        row(item['employee__employee_code'])['pending_attendance'] = item['count']
+    for item in (LeaveApplication.objects.filter(
+            employee_id__in=ids, status='pending', from_date__lte=period.to_date, to_date__gte=period.from_date)
+            .values('employee__employee_code').annotate(count=Count('id'))):
+        row(item['employee__employee_code'])['pending_leave'] = item['count']
+    return sorted(pending.values(), key=lambda item: item['employee_code'])
 
 
 def _esi_eligibility_wage(employee, period, salary):

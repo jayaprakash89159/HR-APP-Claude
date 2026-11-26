@@ -303,6 +303,10 @@ class FinalSettlementTests(ComplianceFixture):
                                   status='active')
         exit_case = EmployeeExit.objects.create(employee=leaver, resignation_date=date(2026, 8, 20),
                                                 approved_last_working_day=date(2026, 9, 9), reason='Moving')
+        period = self.period()
+        working = self.mark_present(leaver, period, [d for d in employee_working_dates(
+            leaver, period.from_date, period.to_date)[0] if d <= date(2026, 9, 9)])
+        present_days = len([d for d in working if d <= date(2026, 9, 9)])
         values, details = compute_final_settlement(exit_case)
         # Service 6y 8m -> 7 years; wages = 50% of 30,000 gross = 15,000 (equals basic).
         self.assertEqual(values['gratuity'], (Decimal('15000') * 15 / 26 * 7).quantize(Decimal('0.01')))
@@ -310,7 +314,12 @@ class FinalSettlementTests(ComplianceFixture):
         self.assertEqual(details['notice']['shortfall_days'], 9)
         self.assertEqual(values['notice_recovery'], (Decimal('30000') / 30 * 9).quantize(Decimal('0.01')))
         self.assertEqual(values['loan_recovery'], Decimal('2000.00'))
-        self.assertEqual(values['payable_salary'], (Decimal('30000') * 9 / 30).quantize(Decimal('0.01')))
+        # Final month runs through the payroll engine: paid working days / working days in the month.
+        # (each component is rounded separately, so allow a few paise)
+        self.assertAlmostEqual(values['payable_salary'],
+                               (Decimal('30000') * present_days / len(working)).quantize(Decimal('0.01')),
+                               delta=Decimal('0.03'))
+        self.assertGreater(values['statutory_deductions'], 0)
 
     def test_no_gratuity_before_five_years(self):
         short = self.make_employee('E111', joining=date(2023, 1, 1))

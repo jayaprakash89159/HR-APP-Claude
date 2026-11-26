@@ -438,6 +438,9 @@ class EmployeeFinalSettlement(models.Model):
     payable_salary = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     leave_encashment = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     gratuity = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    statutory_deductions = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0,
+        help_text='PF, ESI, PT, LWF and TDS on the final month salary paid through the settlement.')
     notice_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     loan_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     other_adjustments = models.DecimalField(max_digits=14, decimal_places=2, default=0)

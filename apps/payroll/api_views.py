@@ -1,4 +1,7 @@
 """WorkSphere HR - Payroll API Views"""
+from decimal import Decimal
+
+from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -10,36 +13,39 @@ from .models import PayslipRecord, PayrollPeriod
 from .services.bank_export import generate_bank_export_csv
 
 
+MONEY_FIELDS = (
+    'basic', 'hra', 'special_allowance', 'medical_allowance', 'conveyance_allowance', 'other_earnings',
+    'overtime_amount', 'arrears', 'bonus', 'pf_employee', 'esi_employee', 'professional_tax', 'tds',
+    'lwf_employee', 'loan_deduction', 'advance_deduction', 'other_deductions', 'lop_amount',
+)
+
+
+def money(value):
+    """Money goes over the API as an exact decimal string ("12345.60"), never a float."""
+    return f'{Decimal(value or 0):.2f}'
+
+
 def serialize_payslip(ps, detail=False):
     period = ps.payroll_period
     base = {
         'id': str(ps.id),
         'payslip_number': ps.payslip_number,
         'period': {'year': period.year, 'month': period.month, 'month_name': period.get_month_display() if hasattr(period, 'get_month_display') else str(period.month)},
-        'gross_earnings': float(ps.gross_earnings),
-        'total_deductions': float(ps.total_deductions),
-        'net_salary': float(ps.net_salary),
-        'days_present': float(ps.days_present),
-        'days_absent': float(ps.days_absent),
+        'gross_earnings': money(ps.gross_earnings),
+        'total_deductions': money(ps.total_deductions),
+        'net_salary': money(ps.net_salary),
+        'days_present': str(ps.days_present),
+        'days_absent': str(ps.days_absent),
         'status': ps.status,
         'payment_date': ps.payment_date.isoformat() if ps.payment_date else None,
         'has_pdf': bool(ps.payslip_pdf),
     }
     if detail:
+        base.update({field: money(getattr(ps, field)) for field in MONEY_FIELDS})
         base.update({
-            'basic': float(ps.basic),
-            'hra': float(ps.hra),
-            'special_allowance': float(ps.special_allowance),
-            'medical_allowance': float(ps.medical_allowance),
-            'conveyance_allowance': float(ps.conveyance_allowance),
-            'bonus': float(ps.bonus),
-            'overtime_amount': float(ps.overtime_amount),
-            'pf_employee': float(ps.pf_employee),
-            'esi_employee': float(ps.esi_employee),
-            'professional_tax': float(ps.professional_tax),
-            'tds': float(ps.tds),
-            'loan_deduction': float(ps.loan_deduction),
-            'other_deductions': float(ps.other_deductions),
+            'days_on_leave': str(ps.days_on_leave),
+            'days_lop': str(ps.days_lop),
+            'total_working_days': ps.total_working_days,
             'calculation_details': ps.calculation_details,
         })
     return base
@@ -107,8 +113,17 @@ class PayslipPDFAPIView(APIView):
         if payslip.status == 'draft':
             return Response({'error': 'Draft payslips cannot be downloaded.'}, status=409)
 
-        from .pdf_service import generate_payslip_pdf
-        content = generate_payslip_pdf(payslip)
+        content = None
+        if payslip.status in ('released', 'paid') and payslip.payslip_pdf:
+            # Released payslips are final: serve the stored PDF instead of rebuilding it.
+            try:
+                with payslip.payslip_pdf.open('rb') as stored:
+                    content = stored.read()
+            except (FileNotFoundError, OSError, ValueError):
+                content = None
+        if content is None:
+            from .pdf_service import generate_payslip_pdf
+            content = generate_payslip_pdf(payslip)
         response = HttpResponse(content, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{payslip.payslip_number}.pdf"'
         return response
@@ -128,7 +143,7 @@ class PayrollSummaryAPIView(APIView):
             'year': p.year,
             'month': p.month,
             'total_payslips': p.payslips.count(),
-            'total_net': float(p.payslips.aggregate(s=Sum('net_salary'))['s'] or 0),
+            'total_net': money(p.payslips.aggregate(s=Sum('net_salary'))['s'] or 0),
             'status': p.status,
         } for p in periods])
 
@@ -137,17 +152,20 @@ class PayrollSummaryAPIView(APIView):
 class PayrollReleaseAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         if not getattr(request.user, 'can_manage_payroll', False):
             return Response({'error': 'Permission denied'}, status=403)
-        try:
-            period = PayrollPeriod.objects.get(pk=pk)
-        except PayrollPeriod.DoesNotExist:
+        period = PayrollPeriod.objects.select_for_update().filter(pk=pk).first()
+        if period is None:
             return Response({'error': 'Payroll period not found.'}, status=404)
-        if period.status not in ('approved', 'processed'):
-            return Response({'error': f'Cannot release a period in {period.status} status.'}, status=409)
+        # Same rule as the period workflow: payslips go out only after approval.
+        if period.status != 'approved':
+            return Response({'error': f'Cannot release a period in {period.status} status. Approve it first.'}, status=409)
         if not period.payslips.exists():
             return Response({'error': 'The period has no payslips.'}, status=400)
+        if period.payslips.exclude(status='approved').exists():
+            return Response({'error': 'Every payslip must be approved before release.'}, status=409)
 
         period.status = 'released'
         period.released_at = timezone.now()
@@ -162,6 +180,7 @@ class PayrollReleaseAPIView(APIView):
             payment_date=request.data.get('payment_date') or timezone.localdate(),
             payment_mode=request.data.get('payment_mode', 'bank_transfer'),
             bank_reference=request.data.get('bank_reference', ''),
+            payslip_pdf='',  # rebuild the final PDF on first download after release
         )
         return Response({
             'status': period.status,

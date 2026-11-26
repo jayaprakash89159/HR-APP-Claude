@@ -17,6 +17,37 @@ def salary_for(employee, period):
     ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=period.from_date)).order_by('-effective_from').first()
 
 
+def salary_timeline(employee, start, end, fallback=None):
+    """Return a function date -> salary record effective on that date.
+
+    A month can span a salary revision, so each day is paid at the salary in
+    force that day. Days not covered by any record (e.g. the record was entered
+    with a later start date than joining) use the nearest record, so the
+    employee is not left unpaid for a data-entry gap.
+    """
+    from ..models import EmployeeSalary
+    records = list(EmployeeSalary.objects.filter(
+        employee=employee, is_active=True, effective_from__lte=end,
+    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start)).order_by('effective_from', 'created_at'))
+    if not records:
+        return lambda day: fallback
+
+    def on(day):
+        current = None
+        for record in records:
+            if record.effective_from <= day and (record.effective_to is None or record.effective_to >= day):
+                current = record  # later effective_from wins
+        if current is not None:
+            return current
+        later = [r for r in records if r.effective_from > day]
+        return later[0] if later else records[-1]
+    return on
+
+
+def fixed_monthly(salary):
+    return sum((Decimal(getattr(salary, field)) for field in FIXED_FIELDS), ZERO)
+
+
 def refresh_revision_arrears(employee, period):
     """Recreate this period's automatic arrears for earlier months that were paid on an old salary.
 
@@ -34,11 +65,10 @@ def refresh_revision_arrears(employee, period):
     ).select_related('payroll_period')
     created = []
     for payslip in earlier:
-        salary = salary_for(employee, payslip.payroll_period)
-        if salary is None:
+        expected = _expected_fixed(employee, payslip)
+        if expected is None:
             continue
-        factor = _factor(payslip)
-        expected = {field: Decimal(getattr(salary, field)) * factor for field in FIXED_FIELDS}
+        salary_ids = expected.pop('_salary_ids')
         paid = sum((Decimal(getattr(payslip, field)) for field in FIXED_FIELDS), ZERO)
         already = PayrollAdjustment.objects.filter(
             employee=employee, adjustment_type='arrear', reference_period=payslip.payroll_period, status='approved',
@@ -51,7 +81,7 @@ def refresh_revision_arrears(employee, period):
             employee=employee, payroll_period=period, adjustment_type='arrear', amount=difference,
             reference_period=payslip.payroll_period, is_auto=True, status='approved',
             description=f'Salary revision arrears for {payslip.payroll_period.name}',
-            meta={'basic_portion': str(basic_share), 'salary_id': str(salary.id)},
+            meta={'basic_portion': str(basic_share), 'salary_ids': salary_ids},
         ))
     return created
 
@@ -62,6 +92,9 @@ def period_adjustments(employee, period):
     totals = {'arrears': ZERO, 'arrears_basic': ZERO, 'bonus': ZERO, 'other_earnings': ZERO,
               'reimbursements': ZERO, 'other_deductions': ZERO, 'non_taxable': ZERO}
     items = []
+    if getattr(period, 'pk', None) is None or period._state.adding:
+        # Unsaved probe period (e.g. a final-settlement month with no payroll period yet).
+        return totals, items
     for adjustment in PayrollAdjustment.objects.filter(employee=employee, payroll_period=period, status='approved'):
         amount = Decimal(adjustment.amount)
         kind = adjustment.adjustment_type
@@ -117,6 +150,52 @@ def apply_loan_repayments(period):
             loan.outstanding_amount = max(Decimal(loan.outstanding_amount) - Decimal(entry['amount']), ZERO)
             loan.status = 'closed' if loan.outstanding_amount == 0 else 'active'
             loan.save(update_fields=['outstanding_amount', 'status'])
+
+
+def _expected_fixed(employee, payslip):
+    """Fixed earnings the payslip should have paid under the salary records now
+    in force, day by day (so a back-dated mid-month revision is split correctly)."""
+    details = payslip.calculation_details or {}
+    period = payslip.payroll_period
+    by_date = details.get('payable_by_date')
+    working_days = Decimal(str(details.get('working_days') or payslip.total_working_days or 0))
+    if by_date and working_days:
+        from datetime import date as _date
+        timeline = salary_timeline(employee, period.from_date, period.to_date)
+        expected = {field: ZERO for field in FIXED_FIELDS}
+        ids = set()
+        for iso, fraction in by_date.items():
+            salary = timeline(_date.fromisoformat(iso))
+            if salary is None:
+                continue
+            ids.add(str(salary.id))
+            share = Decimal(str(fraction)) / working_days
+            for field in FIXED_FIELDS:
+                expected[field] += Decimal(getattr(salary, field)) * share
+        expected['_salary_ids'] = sorted(ids)
+        return expected
+    # Payslips calculated before per-day details were stored.
+    salary = salary_for(employee, period)
+    if salary is None:
+        return None
+    factor = _factor(payslip)
+    expected = {field: Decimal(getattr(salary, field)) * factor for field in FIXED_FIELDS}
+    expected['_salary_ids'] = [str(salary.id)]
+    return expected
+
+
+def pending_loan_instalments(employee):
+    """Instalments already included in payslips that are not yet approved.
+
+    Loan balances are reduced only when a period is approved, so these amounts
+    are still inside outstanding_amount but will be recovered by payroll.
+    """
+    from ..models import PayslipRecord
+    pending = {}
+    for payslip in PayslipRecord.objects.filter(employee=employee, status__in=('draft', 'generated')):
+        for entry in (payslip.calculation_details or {}).get('loans', []):
+            pending[entry['loan_id']] = pending.get(entry['loan_id'], ZERO) + Decimal(str(entry['amount']))
+    return pending
 
 
 def _factor(payslip):

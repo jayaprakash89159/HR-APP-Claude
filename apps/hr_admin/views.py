@@ -125,7 +125,7 @@ def employee_lifecycle(request):
         elif action == 'settlement':
             exit_case = getattr(selected, 'exit_case', None)
             if exit_case:
-                amount_keys = ('payable_salary', 'leave_encashment', 'gratuity', 'notice_recovery', 'loan_recovery', 'other_adjustments')
+                amount_keys = ('payable_salary', 'leave_encashment', 'gratuity', 'statutory_deductions', 'notice_recovery', 'loan_recovery', 'other_adjustments')
                 if not any(request.POST.get(key, '').strip() for key in amount_keys):
                     # No amounts entered: calculate the settlement automatically.
                     from apps.payroll.services.settlement import compute_final_settlement
@@ -140,7 +140,8 @@ def employee_lifecycle(request):
                     except InvalidOperation:
                         messages.error(request, 'Settlement amounts must be numbers.')
                         return redirect(f'{reverse("hr_admin:employee_lifecycle")}?employee={selected.id}')
-                values['net_payable'] = values['payable_salary'] + values['leave_encashment'] + values['gratuity'] - values['notice_recovery'] - values['loan_recovery'] + values['other_adjustments']
+                from apps.payroll.services.settlement import settlement_net
+                values['net_payable'] = settlement_net(values)
                 EmployeeFinalSettlement.objects.update_or_create(exit_case=exit_case, defaults={**values, 'status': 'pending_approval'})
                 messages.success(request, 'Final settlement saved for approval.')
             else:
@@ -463,33 +464,23 @@ def payroll_employee_salary_add(request):
     from apps.payroll.models import EmployeeSalary, SalaryStructure
     from apps.employees.models import Employee
     if request.method == 'POST':
+        from apps.payroll.services.salary_revisions import SalaryRevisionError, create_revision, parse_salary_form
         data = request.POST
         employee = Employee.objects.filter(id=data.get('employee')).first()
         structure = SalaryStructure.objects.filter(id=data.get('salary_structure')).first()
         if not employee or not structure:
             messages.error(request, 'Please select a valid employee and salary structure.')
+        elif employee.user_id == request.user.id:
+            messages.error(request, 'You cannot set your own salary.')
         else:
-            obj = EmployeeSalary.objects.create(
-                employee=employee,
-                salary_structure=structure,
-                ctc=data.get('ctc') or 0,
-                monthly_ctc=data.get('monthly_ctc') or 0,
-                basic=data.get('basic') or 0,
-                hra=data.get('hra') or 0,
-                special_allowance=data.get('special_allowance') or 0,
-                medical_allowance=data.get('medical_allowance') or 0,
-                conveyance_allowance=data.get('conveyance_allowance') or 0,
-                other_allowances=data.get('other_allowances') or 0,
-                gross_salary=data.get('gross_salary') or 0,
-                effective_from=data.get('effective_from') or timezone.localdate(),
-                effective_to=data.get('effective_to') or None,
-                salary_type=data.get('salary_type', 'monthly'),
-                revision_reason=(data.get('revision_reason') or '').strip(),
-                is_active=data.get('is_active') != 'off',
-                revised_by=request.user,
-            )
-            messages.success(request, f"Salary record for {employee.get_full_name()} created.")
-            return redirect('hr_admin:payroll_employee_salaries')
+            try:
+                record, closed = create_revision(employee, parse_salary_form(data), request.user)
+            except SalaryRevisionError as exc:
+                messages.error(request, str(exc))
+            else:
+                note = ''.join(f' Previous salary closed on {c.effective_to:%d %b %Y}.' for c in closed)
+                messages.success(request, f"Salary record for {employee.get_full_name()} created.{note}")
+                return redirect('hr_admin:payroll_employee_salaries')
     return render(request, 'hr_admin/payroll/form.html', {
         'title': 'Add Employee Salary',
         'action': 'Add',
@@ -507,27 +498,25 @@ def payroll_employee_salary_edit(request, pk):
     from apps.employees.models import Employee
     obj = get_object_or_404(EmployeeSalary, id=pk)
     if request.method == 'POST':
+        from apps.payroll.services.salary_revisions import SalaryRevisionError, parse_salary_form, update_salary
         data = request.POST
-        obj.employee_id = data.get('employee') or obj.employee_id
-        obj.salary_structure_id = data.get('salary_structure') or obj.salary_structure_id
-        obj.ctc = data.get('ctc') or obj.ctc
-        obj.monthly_ctc = data.get('monthly_ctc') or obj.monthly_ctc
-        obj.basic = data.get('basic') or obj.basic
-        obj.hra = data.get('hra') or obj.hra
-        obj.special_allowance = data.get('special_allowance') or obj.special_allowance
-        obj.medical_allowance = data.get('medical_allowance') or obj.medical_allowance
-        obj.conveyance_allowance = data.get('conveyance_allowance') or obj.conveyance_allowance
-        obj.other_allowances = data.get('other_allowances') or obj.other_allowances
-        obj.gross_salary = data.get('gross_salary') or obj.gross_salary
-        obj.effective_from = data.get('effective_from') or obj.effective_from
-        obj.effective_to = data.get('effective_to') or None
-        obj.salary_type = data.get('salary_type', obj.salary_type)
-        obj.revision_reason = (data.get('revision_reason') or '').strip()
-        obj.is_active = data.get('is_active') != 'off'
-        obj.revised_by = request.user
-        obj.save()
-        messages.success(request, f"Salary record for {obj.employee.get_full_name()} updated.")
-        return redirect('hr_admin:payroll_employee_salaries')
+        if obj.employee.user_id == request.user.id or str(Employee.objects.filter(
+                id=data.get('employee')).values_list('user_id', flat=True).first()) == str(request.user.id):
+            messages.error(request, 'You cannot change your own salary.')
+        else:
+            try:
+                record, mode = update_salary(obj, parse_salary_form(data, instance=obj), request.user,
+                                             employee_id=data.get('employee'))
+            except SalaryRevisionError as exc:
+                messages.error(request, str(exc))
+            else:
+                if mode == 'revised':
+                    messages.success(request, f"This salary was already paid through payroll, so the change was saved as "
+                                              f"a new revision from {record.effective_from:%d %b %Y}. Back-dated differences "
+                                              f"are paid as arrears in the next payroll.")
+                else:
+                    messages.success(request, f"Salary record for {record.employee.get_full_name()} updated.")
+                return redirect('hr_admin:payroll_employee_salaries')
     return render(request, 'hr_admin/payroll/form.html', {
         'title': 'Edit Employee Salary',
         'action': 'Edit',
@@ -577,17 +566,15 @@ def payroll_period_add(request):
     from apps.payroll.models import PayrollPeriod
     if request.method == 'POST':
         data = request.POST
+        # New periods always start as draft with zero totals; status and totals
+        # only change through the payroll workflow (process -> approve -> release).
         period = PayrollPeriod.objects.create(
             name=(data.get('name') or f"Payroll {data.get('month')}/{data.get('year')}").strip(),
             month=data.get('month') or 1,
-            year=data.get('year') or timezone.now().year,
+            year=data.get('year') or timezone.localdate().year,
             from_date=data.get('from_date') or timezone.localdate(),
             to_date=data.get('to_date') or timezone.localdate(),
-            status=data.get('status', 'draft'),
-            total_employees=data.get('total_employees') or 0,
-            total_gross=data.get('total_gross') or 0,
-            total_deductions=data.get('total_deductions') or 0,
-            total_net=data.get('total_net') or 0,
+            status='draft',
         )
         messages.success(request, f"Payroll period '{period.name}' created.")
         return redirect('hr_admin:payroll_periods')
@@ -607,16 +594,17 @@ def payroll_period_edit(request, pk):
     if request.method == 'POST':
         data = request.POST
         obj.name = (data.get('name') or obj.name).strip()
-        obj.month = data.get('month') or obj.month
-        obj.year = data.get('year') or obj.year
-        obj.from_date = data.get('from_date') or obj.from_date
-        obj.to_date = data.get('to_date') or obj.to_date
-        obj.status = data.get('status', obj.status)
-        obj.total_employees = data.get('total_employees') or obj.total_employees
-        obj.total_gross = data.get('total_gross') or obj.total_gross
-        obj.total_deductions = data.get('total_deductions') or obj.total_deductions
-        obj.total_net = data.get('total_net') or obj.total_net
-        obj.save()
+        update_fields = ['name']
+        if obj.status == 'draft':
+            # Dates can change only before payslips exist.
+            obj.month = data.get('month') or obj.month
+            obj.year = data.get('year') or obj.year
+            obj.from_date = data.get('from_date') or obj.from_date
+            obj.to_date = data.get('to_date') or obj.to_date
+            update_fields += ['month', 'year', 'from_date', 'to_date']
+        elif any(data.get(k) for k in ('status', 'total_gross', 'total_net', 'total_deductions')):
+            messages.warning(request, 'Status and totals change only through the payroll workflow; they were not edited.')
+        obj.save(update_fields=update_fields)
         messages.success(request, f"Payroll period '{obj.name}' updated.")
         return redirect('hr_admin:payroll_periods')
     return render(request, 'hr_admin/payroll/form.html', {
