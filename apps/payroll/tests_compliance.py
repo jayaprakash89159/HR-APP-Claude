@@ -38,6 +38,10 @@ class ComplianceFixture(TestCase):
                                                       state='Maharashtra', pincode='400051')
         self.designation = Designation.objects.create(name='Engineer', department=self.department, grade='G1', level=1)
         self.cost_center = CostCenter.objects.create(name='Product', code='PC1', department=self.department)
+        # Migration 0006 seeds default statutory config; replace it with this fixture's own.
+        StatutorySetting.objects.all().delete()
+        ProfessionalTaxSlab.objects.all().delete()
+        IncomeTaxRegime.objects.all().delete()
         self.setting = StatutorySetting.objects.create(effective_from=date(2025, 4, 1))
         for low, high, monthly, feb in (('0', '24999.99', '0', None), ('25000', None, '200', '300')):
             ProfessionalTaxSlab.objects.create(state='Karnataka', min_monthly_gross=Decimal(low),

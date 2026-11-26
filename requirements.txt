@@ -18,6 +18,9 @@ django-redis==5.4.0
 
 # Celery
 celery==5.4.0
+# kombu must be pinned: kombu>=5.6 requires redis-py>=6.1 and crashes the
+# worker on startup with VersionMismatch against redis==5.2.1 below.
+kombu==5.4.2
 redis==5.2.1
 django-celery-beat==2.7.0
 django-celery-results==2.5.1

@@ -113,6 +113,13 @@ services:
   # Celery Worker
   # ─────────────────────────────────────
   celery:
+    # The image's default healthcheck curls :8000, which workers don't serve.
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A worksphere inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
     build:
       context: .
       dockerfile: Dockerfile
@@ -150,6 +157,9 @@ services:
   # Celery Beat — waits for migrations
   # ─────────────────────────────────────
   celery-beat:
+    # Beat has no network endpoint to probe; disable the inherited web check.
+    healthcheck:
+      disable: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -188,6 +198,12 @@ services:
   # Flower (Celery Monitor)
   # ─────────────────────────────────────
   flower:
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5555/healthcheck || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
     build:
       context: .
       dockerfile: Dockerfile

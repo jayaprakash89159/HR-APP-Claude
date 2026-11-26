@@ -332,7 +332,7 @@ class TaxDeclarationReviewView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        declaration = TaxDeclaration.objects.select_for_update().filter(id=pk).select_related('employee').first()
+        declaration = TaxDeclaration.objects.select_for_update(of=('self',)).filter(id=pk).select_related('employee').first()
         if declaration is None:
             return Response({'error': 'Not found'}, status=404)
         if declaration.employee.user_id == request.user.id:

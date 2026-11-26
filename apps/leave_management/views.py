@@ -181,7 +181,7 @@ class LeaveApplicationDetailAPIView(APIView):
             app = self.get_object(pk, user)
             if not app:
                 return Response({'error': 'Not found'}, status=404)
-            app = LeaveApplication.objects.select_for_update().select_related(
+            app = LeaveApplication.objects.select_for_update(of=('self',)).select_related(
                 'employee__reporting_manager', 'leave_type').get(id=app.id)
             is_applicant = app.employee.user_id == user.id
             is_hr = getattr(user, 'can_manage_employees', False)

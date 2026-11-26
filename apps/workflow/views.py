@@ -291,7 +291,7 @@ class SwipeRequestDecisionAPIView(APIView):
     @transaction.atomic
     def post(self, request, pk):
         try:
-            swipe_request = SwipeRequest.objects.select_for_update().select_related('employee__reporting_manager').get(id=pk)
+            swipe_request = SwipeRequest.objects.select_for_update(of=('self',)).select_related('employee__reporting_manager').get(id=pk)
         except SwipeRequest.DoesNotExist:
             return Response({'error': 'Swipe request not found'}, status=404)
 

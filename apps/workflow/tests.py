@@ -62,6 +62,8 @@ class ApprovalWorkflowTests(TestCase):
             employee=self.employee,
             attendance=attendance,
             request_type='both',
+            requested_in=timezone.now().replace(hour=9, minute=30, second=0, microsecond=0),
+            requested_out=timezone.now().replace(hour=18, minute=0, second=0, microsecond=0),
             reason='Forgot both punches',
             status='pending',
         )
@@ -74,9 +76,16 @@ class ApprovalWorkflowTests(TestCase):
         self.assertEqual(attendance.approval_status, 'approved')
 
     def test_approval_flow_admin_dashboard_is_available(self):
-        self.client.force_login(self.manager_user)
-        response = self.client.get('/admin/workflow/approvalmodule/')
+        admin = User.objects.create_superuser(email='root@example.com', password='Password123!')
+        self.client.force_login(admin)
+        response = self.client.get('/admin/workflow/approvalmodule/approval-flow/')
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Approval Flow Configuration')
         self.assertContains(response, 'Set approval modules, rules, and assignees for leave and attendance requests.')
+
+    def test_approval_flow_admin_dashboard_blocks_non_staff(self):
+        self.client.force_login(self.manager_user)
+        response = self.client.get('/admin/workflow/approvalmodule/')
+
+        self.assertEqual(response.status_code, 302)

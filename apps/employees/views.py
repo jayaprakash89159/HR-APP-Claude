@@ -180,7 +180,7 @@ class EmployeeBankVerifyAPIView(APIView):
         if not getattr(request.user, 'can_manage_employees', False):
             return Response({'error': 'HR access required'}, status=403)
         with transaction.atomic():
-            bank = EmployeeBank.objects.select_for_update().select_related('employee').filter(id=pk).first()
+            bank = EmployeeBank.objects.select_for_update(of=('self',)).select_related('employee').filter(id=pk).first()
             if not bank:
                 return Response({'error': 'Bank account not found'}, status=404)
             if bank.employee.user_id == request.user.id:

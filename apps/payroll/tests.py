@@ -26,6 +26,8 @@ class PayrollAdminCrudTests(TestCase):
         self.client.force_login(self.user)
 
     def test_payroll_component_page_has_add_action(self):
+        from .models import SalaryComponent
+        SalaryComponent.objects.create(name='Basic', code='BASIC', component_type='earning')
         response = self.client.get(reverse('hr_admin:payroll_components'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Add Salary Component')
@@ -72,7 +74,8 @@ class PayrollAdminCrudTests(TestCase):
             evaluate_formula("__import__('os').system('whoami')", {})
 
 
-from django.test import TestCase, RequestFactory
+from django.test import TestCase
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.audit.models import AuditLog
 from apps.authentication.models import User
@@ -83,7 +86,7 @@ from apps.payroll.period_views import PayrollPeriodTransitionView
 
 class PayrollTransitionAuditTests(TestCase):
     def setUp(self):
-        self.factory = RequestFactory()
+        self.factory = APIRequestFactory()
         self.user = User.objects.create_user(email='payroll@example.com', password='StrongPass!123')
         self.user.role = 'payroll_admin'
         self.user.save()
@@ -123,7 +126,7 @@ class PayrollTransitionAuditTests(TestCase):
             f'/api/payroll/periods/{self.period.pk}/transition/',
             {'action': 'release', 'remarks': 'Approved and released'},
         )
-        request.user = self.user
+        force_authenticate(request, user=self.user)
 
         response = PayrollPeriodTransitionView.as_view()(request, pk=str(self.period.pk))
 
@@ -140,7 +143,7 @@ class PayrollTransitionAuditTests(TestCase):
             f'/api/payroll/periods/{self.period.pk}/transition/',
             {'action': 'release', 'remarks': 'Repeat release attempt'},
         )
-        request.user = self.user
+        force_authenticate(request, user=self.user)
 
         response = PayrollPeriodTransitionView.as_view()(request, pk=str(self.period.pk))
 

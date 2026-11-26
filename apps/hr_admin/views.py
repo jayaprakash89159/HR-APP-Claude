@@ -756,7 +756,7 @@ def employee_bank_verify(request, pk, bank_id):
     if not request.user.can_manage_employees:
         raise PermissionDenied('HR access required.')
     with transaction.atomic():
-        bank = get_object_or_404(EmployeeBank.objects.select_for_update().select_related('employee'), id=bank_id, employee_id=pk)
+        bank = get_object_or_404(EmployeeBank.objects.select_for_update(of=('self',)).select_related('employee'), id=bank_id, employee_id=pk)
         if bank.employee.user_id == request.user.id:
             raise PermissionDenied('You cannot verify your own bank account.')
         if request.POST.get('decision') == 'rejected':
