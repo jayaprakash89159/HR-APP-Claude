@@ -28,7 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = context.read<AuthService>();
     final success = await auth.login(_emailCtrl.text.trim(), _passCtrl.text);
     if (!success && mounted) {
-      setState(() => _error = 'Invalid email or password');
+      setState(() => _error = auth.lastError ?? 'Invalid email or password');
     }
   }
 

@@ -11,6 +11,9 @@ class AuthService extends ChangeNotifier {
   bool _isLoading = false;
   bool _isInitialized = false;
 
+  /// Reason the last login attempt failed, for display on the login screen.
+  String? lastError;
+
   Map<String, dynamic>? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _currentUser != null;
@@ -46,9 +49,18 @@ class AuthService extends ChangeNotifier {
         await _api.saveTokens(data['access'], data['refresh']);
         _currentUser = data['user'];
         await _prefs.setString('current_user', jsonEncode(_currentUser));
+        lastError = null;
         notifyListeners();
         return true;
       }
+      // 401 is the only "wrong password" case; show the server's reason
+      // otherwise (account locked, deactivated, rate-limited, offline...).
+      lastError = response.statusCode == 401
+          ? 'Invalid email or password'
+          : (response.error ?? 'Login failed. Please try again.');
+      return false;
+    } catch (e) {
+      lastError = 'Could not complete login: $e';
       return false;
     } finally {
       _isLoading = false;

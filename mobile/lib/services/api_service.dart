@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   static const String baseUrl = String.fromEnvironment(
@@ -11,17 +12,44 @@ class ApiService {
   );
   static const _storage = FlutterSecureStorage();
 
-  // Token management
-  Future<String?> getAccessToken() async => await _storage.read(key: 'access_token');
-  Future<String?> getRefreshToken() async => await _storage.read(key: 'refresh_token');
+  // Token management.
+  // On the web, flutter_secure_storage needs WebCrypto (crypto.subtle), which
+  // browsers only expose on HTTPS or localhost; over plain http://<LAN-IP> every
+  // write throws and login silently fails. Its web backend is localStorage
+  // anyway, so use SharedPreferences (also localStorage) there. Native
+  // Android/iOS builds keep the Keystore/Keychain-backed secure storage.
+  static const _accessKey = 'access_token';
+  static const _refreshKey = 'refresh_token';
+
+  Future<String?> _read(String key) async {
+    if (kIsWeb) return (await SharedPreferences.getInstance()).getString(key);
+    return _storage.read(key: key);
+  }
+
+  Future<void> _write(String key, String value) async {
+    if (kIsWeb) {
+      await (await SharedPreferences.getInstance()).setString(key, value);
+    } else {
+      await _storage.write(key: key, value: value);
+    }
+  }
+
+  Future<String?> getAccessToken() => _read(_accessKey);
+  Future<String?> getRefreshToken() => _read(_refreshKey);
 
   Future<void> saveTokens(String access, String refresh) async {
-    await _storage.write(key: 'access_token', value: access);
-    await _storage.write(key: 'refresh_token', value: refresh);
+    await _write(_accessKey, access);
+    await _write(_refreshKey, refresh);
   }
 
   Future<void> clearTokens() async {
-    await _storage.deleteAll();
+    if (kIsWeb) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_accessKey);
+      await prefs.remove(_refreshKey);
+    } else {
+      await _storage.deleteAll();
+    }
   }
 
   // Headers

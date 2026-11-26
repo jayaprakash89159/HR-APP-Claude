@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             radius: 24,
                             backgroundColor: Colors.white.withOpacity(0.2),
                             child: Text(
-                              (user?['first_name'] ?? 'U').substring(0, 1).toUpperCase(),
+                              ((user?['first_name'] as String?)?.trim().isNotEmpty == true ? (user!['first_name'] as String).trim()[0] : ((user?['email'] as String?)?.isNotEmpty == true ? (user!['email'] as String)[0] : 'U')).toUpperCase(),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,
