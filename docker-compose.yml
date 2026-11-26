@@ -81,8 +81,8 @@ services:
       CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
       SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
       DEBUG:                 "False"
-      ALLOWED_HOSTS:         "localhost,127.0.0.1,0.0.0.0,django,nginx,worksphere_django"
-      CSRF_TRUSTED_ORIGINS:  "http://localhost,http://localhost:80,http://localhost:8000,http://127.0.0.1,http://127.0.0.1:8000,http://0.0.0.0:8000,http://django,http://django:8000,http://nginx,http://nginx:80"
+      ALLOWED_HOSTS:         "localhost,127.0.0.1,0.0.0.0,django,nginx,worksphere_django${EXTRA_ALLOWED_HOSTS:+,}${EXTRA_ALLOWED_HOSTS:-}"
+      CSRF_TRUSTED_ORIGINS:  "http://localhost,http://localhost:80,http://localhost:8000,http://127.0.0.1,http://127.0.0.1:8000,http://0.0.0.0:8000,http://django,http://django:8000,http://nginx,http://nginx:80${EXTRA_CSRF_TRUSTED_ORIGINS:+,}${EXTRA_CSRF_TRUSTED_ORIGINS:-}"
       TIME_ZONE:             "Asia/Kolkata"
       COMPANY_NAME:          "WorkSphere HR"
       USE_TLS:               "${USE_TLS:-False}"
@@ -256,6 +256,7 @@ services:
       - "8000:8000"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./mobile/build/web:/app/mobile-web:ro
       - static_files:/app/staticfiles:ro
       - media_files:/app/media:ro
       - nginx_logs:/var/log/nginx
