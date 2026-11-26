@@ -1,4 +1,5 @@
 """WorkSphere HR - Leave Management API Views"""
+from apps.workflow import approval_policy
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -212,16 +213,23 @@ class LeaveApplicationDetailAPIView(APIView):
             now = timezone.now()
 
             if stage == 1:
-                if not (is_reporting_manager(user, app.employee) or is_hr):
+                if not approval_policy.can_approve(user, app.employee, hr_allowed=is_hr):
+                    if approval_policy.manager_only():
+                        return Response({'error': 'Only the reporting manager can approve this leave'}, status=403)
                     return Response({'error': 'Only the reporting manager or HR can act at the manager stage'}, status=403)
                 app.manager_status = new_status
                 app.manager_reviewed_by = user
                 app.manager_reviewed_at = now
                 app.manager_remarks = remarks
-                if new_status == 'approved':
-                    app.current_approval_level = 2
-                else:
+                if new_status != 'approved':
                     app.status = 'rejected'
+                elif approval_policy.leave_approval_levels() == 1:
+                    # Single-level policy: the manager's approval is final.
+                    error = _finalise_approval(app)
+                    if error:
+                        return error
+                else:
+                    app.current_approval_level = 2
             else:
                 if not is_hr:
                     return Response({'error': 'Only HR can give final approval'}, status=403)
@@ -233,14 +241,24 @@ class LeaveApplicationDetailAPIView(APIView):
                     app.manager_status = 'approved' if new_status == 'approved' else 'rejected'
                 app.status = new_status
                 if new_status == 'approved':
-                    if requires_balance(app.leave_type):
-                        balance = LeaveBalance.objects.select_for_update().filter(
-                            employee=app.employee, leave_type=app.leave_type, year=app.from_date.year).first()
-                        if not balance or balance.available_days < app.total_days:
-                            return Response({'error': 'Insufficient leave balance to approve this application'}, status=400)
-                    adjust_leave_balance(app, app.total_days)
+                    error = _finalise_approval(app)
+                    if error:
+                        return error
             app.save()
         return Response(LeaveApplicationSerializer.serialize(app))
+
+
+def _finalise_approval(app):
+    """Mark the leave approved and deduct the balance; returns an error response
+    instead when the balance is insufficient."""
+    if requires_balance(app.leave_type):
+        balance = LeaveBalance.objects.select_for_update().filter(
+            employee=app.employee, leave_type=app.leave_type, year=app.from_date.year).first()
+        if not balance or balance.available_days < app.total_days:
+            return Response({'error': 'Insufficient leave balance to approve this application'}, status=400)
+    app.status = 'approved'
+    adjust_leave_balance(app, app.total_days)
+    return None
 
 
 def is_reporting_manager(user, employee):
@@ -286,7 +304,9 @@ class LeavePendingApprovalsAPIView(APIView):
             return Response({'error': 'Permission denied'}, status=403)
         user = request.user
         if user.is_admin_portal:
-            qs = LeaveApplication.objects.filter(status='pending').select_related('employee', 'leave_type', 'employee__department').order_by('-created_at')
+            qs = LeaveApplication.objects.filter(status='pending').filter(
+                approval_policy.hr_queue_filter(user)).select_related(
+                'employee', 'leave_type', 'employee__department').order_by('-created_at')
         else:
             try:
                 manager_emp = user.employee_profile

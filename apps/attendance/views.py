@@ -591,6 +591,9 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(employee_id__in=team_ids)
             except Exception:
                 return Response([])
+        else:
+            from apps.workflow.approval_policy import hr_queue_filter
+            qs = qs.filter(hr_queue_filter(user))
 
         qs = qs.order_by('-date', '-clock_in')[:200]
         data = [{
@@ -632,14 +635,11 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         if attendance.employee.user_id == user.id:
             return Response({'error': 'You cannot approve your own attendance'}, status=403)
 
-        # Managers can only act on their own team's punches
-        if not user.has_role('super_admin', 'hr_admin', 'hr_executive'):
-            try:
-                manager_emp = user.employee_profile
-                if attendance.employee.reporting_manager_id != manager_emp.id:
-                    return Response({'error': 'You can only approve your own team\u2019s attendance'}, status=403)
-            except Exception:
-                return Response({'error': 'Permission denied'}, status=403)
+        # Managers act on their own team; HR/admin only where the approval
+        # policy lets them (never for another manager's team in manager-only mode).
+        from apps.workflow.approval_policy import can_approve
+        if not can_approve(user, attendance.employee, hr_allowed=user.has_role('super_admin', 'hr_admin', 'hr_executive')):
+            return Response({'error': 'Only this employee\u2019s reporting manager can approve their attendance'}, status=403)
 
         decision = request.data.get('decision')
         if decision not in ('approved', 'rejected'):

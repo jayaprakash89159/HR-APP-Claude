@@ -249,6 +249,10 @@ X_FRAME_OPTIONS       = 'SAMEORIGIN'
 # Django streams it itself.
 MEDIA_X_ACCEL = os.environ.get('MEDIA_X_ACCEL', 'False' if DEBUG else 'True') == 'True'
 
+# Approval routing (see apps/workflow/approval_policy.py).
+APPROVALS_MANAGER_ONLY = os.environ.get('APPROVALS_MANAGER_ONLY', 'False') == 'True'
+LEAVE_APPROVAL_LEVELS = int(os.environ.get('LEAVE_APPROVAL_LEVELS', '2'))
+
 WORKSPHERE = {
     'COMPANY_NAME':    os.environ.get('COMPANY_NAME', 'WorkSphere HR'),
     'COMPANY_WEBSITE': os.environ.get('COMPANY_WEBSITE', 'http://localhost'),

@@ -84,6 +84,8 @@ services:
       ALLOWED_HOSTS:         "localhost,127.0.0.1,0.0.0.0"
       CSRF_TRUSTED_ORIGINS:  "http://localhost,http://localhost:8090,http://localhost:8091,http://127.0.0.1,http://127.0.0.1:8090,http://127.0.0.1:8091"
       TIME_ZONE:             "Asia/Kolkata"
+      APPROVALS_MANAGER_ONLY: "${APPROVALS_MANAGER_ONLY:-False}"
+      LEAVE_APPROVAL_LEVELS:  "${LEAVE_APPROVAL_LEVELS:-2}"
       COMPANY_NAME:          "WorkSphere HR"
       USE_TLS:               "${USE_TLS:-False}"
       CORS_ALLOWED_ORIGINS:  "${CORS_ALLOWED_ORIGINS:-}"

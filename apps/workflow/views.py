@@ -1,4 +1,5 @@
 from datetime import timedelta
+from django.db.models import Q
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, status
@@ -183,11 +184,16 @@ class SwipeRequestAPIView(APIView):
                 employee = user.employee_profile
             except Exception:
                 return Response([])
-            qs = SwipeRequest.objects.filter(employee=employee).select_related('attendance').order_by('-created_at')
+            # Own requests, plus the team's requests for reporting managers.
+            qs = SwipeRequest.objects.filter(
+                Q(employee=employee) | Q(employee__reporting_manager=employee)
+            ).select_related('employee', 'attendance').order_by('-created_at')
         else:
             if not getattr(user, 'can_approve_leaves', False):
                 return Response({'error': 'Permission denied'}, status=403)
-            qs = SwipeRequest.objects.select_related('employee', 'attendance').order_by('-created_at')
+            from .approval_policy import hr_queue_filter
+            qs = SwipeRequest.objects.filter(hr_queue_filter(user)).select_related(
+                'employee', 'attendance').order_by('-created_at')
         data = []
         for item in qs[:100]:
             data.append({
@@ -255,8 +261,13 @@ class SwipeRequestAPIView(APIView):
             current_level=1,
         )
 
+        from .approval_policy import manager_only, manager_user_id
         module = ApprovalModule.objects.filter(name='swipe_request').first()
-        if module:
+        if manager_only() and manager_user_id(employee):
+            # Manager-only policy: the reporting manager is the one approver.
+            swipe_request.current_approver_id = manager_user_id(employee)
+            swipe_request.save(update_fields=['current_approver'])
+        elif module:
             rule = ApprovalRule.objects.filter(module=module, level_number=1, is_active=True).first()
             if rule:
                 assignment = ApprovalAssignment.objects.filter(module=module, rule=rule, is_active=True).first()
@@ -277,6 +288,9 @@ def can_decide_swipe_request(user, swipe_request):
     employee = swipe_request.employee
     if employee.user_id == user.id:
         return False
+    from .approval_policy import is_manager_of, manager_only, manager_user_id
+    if manager_only() and manager_user_id(employee):
+        return is_manager_of(user, employee)
     if swipe_request.current_approver_id and swipe_request.current_approver_id == user.id:
         return True
     manager = employee.reporting_manager

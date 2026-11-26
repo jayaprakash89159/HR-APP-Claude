@@ -1410,13 +1410,15 @@ def attendance_approvals(request):
     """Pending attendance punches awaiting admin/HR approval."""
     from apps.attendance.models import Attendance
     status_f = request.GET.get('status', 'pending')
-    qs = Attendance.objects.select_related('employee', 'employee__department', 'approved_by').order_by('-date', '-clock_in')
+    from apps.workflow.approval_policy import hr_queue_filter
+    scope = hr_queue_filter(request.user)
+    qs = Attendance.objects.filter(scope).select_related('employee', 'employee__department', 'approved_by').order_by('-date', '-clock_in')
     if status_f:
         qs = qs.filter(approval_status=status_f)
     return render(request, 'hr_admin/attendance/approvals.html', {
         'records': qs[:300],
         'status_f': status_f,
-        'pending_count': Attendance.objects.filter(approval_status='pending').count(),
+        'pending_count': Attendance.objects.filter(scope, approval_status='pending').count(),
     })
 
 
@@ -1426,8 +1428,9 @@ def attendance_approve_action(request, pk):
     """HR/Admin approves or rejects one attendance punch from the web UI."""
     from apps.attendance.models import Attendance
     attendance = get_object_or_404(Attendance.objects.select_related('employee'), id=pk)
-    if request.user.has_role('auditor') or attendance.employee.user_id == request.user.id:
-        raise PermissionDenied('You cannot approve this attendance record.')
+    from apps.workflow.approval_policy import can_approve
+    if not can_approve(request.user, attendance.employee, hr_allowed=not request.user.has_role('auditor')):
+        raise PermissionDenied('Only this employee\u2019s reporting manager can approve this attendance record.')
     decision = request.POST.get('decision')
     if decision not in ('approved', 'rejected'):
         messages.error(request, 'Invalid decision.')

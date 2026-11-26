@@ -84,6 +84,8 @@ services:
       ALLOWED_HOSTS:         "localhost,127.0.0.1,0.0.0.0,django,nginx,worksphere_django${EXTRA_ALLOWED_HOSTS:+,}${EXTRA_ALLOWED_HOSTS:-}"
       CSRF_TRUSTED_ORIGINS:  "http://localhost,http://localhost:80,http://localhost:8000,http://127.0.0.1,http://127.0.0.1:8000,http://0.0.0.0:8000,http://django,http://django:8000,http://nginx,http://nginx:80${EXTRA_CSRF_TRUSTED_ORIGINS:+,}${EXTRA_CSRF_TRUSTED_ORIGINS:-}"
       TIME_ZONE:             "Asia/Kolkata"
+      APPROVALS_MANAGER_ONLY: "${APPROVALS_MANAGER_ONLY:-False}"
+      LEAVE_APPROVAL_LEVELS:  "${LEAVE_APPROVAL_LEVELS:-2}"
       COMPANY_NAME:          "WorkSphere HR"
       USE_TLS:               "${USE_TLS:-False}"
       CORS_ALLOWED_ORIGINS:  "${CORS_ALLOWED_ORIGINS:-}"

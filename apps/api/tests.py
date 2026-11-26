@@ -304,3 +304,70 @@ class AttendanceTimezoneTests(BaseFixture):
         self.assertEqual(attendance.date, date(2026, 11, 26))
         self.assertTrue(response.data['clock_in'].startswith('2026-11-26T00:30'), response.data['clock_in'])
         self.assertTrue(response.data['clock_in'].endswith('+05:30'), response.data['clock_in'])
+
+
+@override_settings(APPROVALS_MANAGER_ONLY=True, LEAVE_APPROVAL_LEVELS=1)
+class ManagerOnlyApprovalPolicyTests(BaseFixture):
+    """Single-level approvals routed only to the reporting manager, never HR/admin."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin_user = self._user('admin-policy@example.com', 'super_admin')
+        self.leave_type = LeaveType.objects.create(name='Casual', code='CL', category='casual',
+                                                   days_allowed_per_year=12)
+        self.balance = LeaveBalance.objects.create(employee=self.employee, leave_type=self.leave_type,
+                                                   year=2026, entitled_days=Decimal('5'))
+        self.app = LeaveApplication.objects.create(
+            employee=self.employee, leave_type=self.leave_type, from_date=date(2026, 9, 1),
+            to_date=date(2026, 9, 2), total_days=2, reason='Trip')
+        self.leave_url = f'/api/v1/leave/applications/{self.app.id}/'
+        self.attendance = Attendance.objects.create(employee=self.employee, date=date(2026, 9, 3), status='absent',
+                                                    approval_status='pending')
+
+    def test_manager_approval_is_final_and_deducts_balance(self):
+        response = self.client_for(self.manager_user).patch(self.leave_url, {'status': 'approved'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.app.refresh_from_db()
+        self.balance.refresh_from_db()
+        self.assertEqual(self.app.status, 'approved')
+        self.assertEqual(self.balance.availed, Decimal('2'))
+
+    def test_admin_and_hr_cannot_approve_or_see_managed_leave(self):
+        for user in (self.admin_user, self.hr_user):
+            response = self.client_for(user).patch(self.leave_url, {'status': 'approved'}, format='json')
+            self.assertEqual(response.status_code, 403)
+            queue = self.client_for(user).get('/api/v1/leave/pending-approvals/').data
+            self.assertNotIn(str(self.app.id), [str(item.get('id')) for item in queue])
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.status, 'pending')
+        queue = self.client_for(self.manager_user).get('/api/v1/leave/pending-approvals/').data
+        self.assertIn(str(self.app.id), [str(item.get('id')) for item in queue])
+
+    def test_attendance_only_the_manager_can_approve(self):
+        url = f'/api/v1/attendance/{self.attendance.id}/approve/'
+        response = self.client_for(self.admin_user).post(url, {'decision': 'approved'}, format='json')
+        self.assertEqual(response.status_code, 403)
+        admin_queue = self.client_for(self.admin_user).get('/api/v1/attendance/pending_approvals/').data
+        self.assertNotIn(str(self.attendance.id), [item['id'] for item in admin_queue])
+        response = self.client_for(self.manager_user).post(url, {'decision': 'approved'}, format='json')
+        self.assertEqual(response.status_code, 200)
+
+    def test_swipe_request_goes_to_manager_only(self):
+        response = self.client_for(self.employee_user).post('/api/v1/workflow/swipe-requests/', {
+            'request_type': 'both', 'attendance_date': '2026-09-04', 'reason': 'Forgot to punch'}, format='json')
+        self.assertEqual(response.status_code, 201)
+        swipe = SwipeRequest.objects.get(id=response.data['id'])
+        self.assertEqual(swipe.current_approver_id, self.manager_user.id)
+        decision = f'/api/v1/workflow/swipe-requests/{swipe.id}/decision/'
+        self.assertEqual(self.client_for(self.admin_user).post(decision, {'decision': 'approved'}, format='json').status_code, 403)
+        manager_list = self.client_for(self.manager_user).get('/api/v1/workflow/swipe-requests/').data
+        self.assertIn(str(swipe.id), [item['id'] for item in manager_list])
+
+    def test_employee_without_manager_still_goes_to_hr(self):
+        orphan_app = LeaveApplication.objects.create(
+            employee=self.other, leave_type=self.leave_type, from_date=date(2026, 9, 8),
+            to_date=date(2026, 9, 8), total_days=1, reason='x')
+        LeaveBalance.objects.create(employee=self.other, leave_type=self.leave_type, year=2026, entitled_days=5)
+        response = self.client_for(self.hr_user).patch(
+            f'/api/v1/leave/applications/{orphan_app.id}/', {'status': 'approved'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)

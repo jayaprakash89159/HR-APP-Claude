@@ -25,7 +25,9 @@ def worksphere_settings(request):
             from apps.employees.models import Employee
 
             if request.user.is_hr_admin or request.user.is_super_admin:
-                ctx['pending_leave_count'] = LeaveApplication.objects.filter(status='pending').count()
+                from apps.workflow.approval_policy import hr_queue_filter
+                ctx['pending_leave_count'] = LeaveApplication.objects.filter(
+                    hr_queue_filter(request.user), status='pending').count()
             else:
                 try:
                     mgr_emp = request.user.employee_profile
