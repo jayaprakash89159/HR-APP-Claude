@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cross_file/cross_file.dart';
 
 class ApiService {
   static const String baseUrl = String.fromEnvironment(
@@ -118,7 +119,7 @@ class ApiService {
   Future<ApiResponse> postMultipart(
     String path,
     Map<String, String> fields, {
-    File? imageFile,
+    XFile? imageFile,
     String imageField = 'selfie',
   }) async {
     try {
@@ -129,7 +130,10 @@ class ApiService {
       request.fields.addAll(fields);
 
       if (imageFile != null) {
-        request.files.add(await http.MultipartFile.fromPath(imageField, imageFile.path));
+        // fromBytes works on web too (no filesystem paths in the browser).
+        final bytes = await imageFile.readAsBytes();
+        final name = imageFile.name.isNotEmpty ? imageFile.name : 'selfie.jpg';
+        request.files.add(http.MultipartFile.fromBytes(imageField, bytes, filename: name));
       }
 
       final streamedResponse = await request.send();

@@ -19,3 +19,4 @@ mobile/ios/Pods/
 
 # Local scratch DB / sample data
 db.sqlite3
+nginx/lan-certs/
