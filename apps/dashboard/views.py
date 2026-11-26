@@ -27,7 +27,7 @@ def get_greeting():
 @login_required
 def home(request):
     user = request.user
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     try:
         employee = user.employee_profile

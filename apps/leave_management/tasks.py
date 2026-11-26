@@ -10,7 +10,7 @@ def monthly_leave_accrual():
     from django.utils import timezone
     from decimal import Decimal, ROUND_HALF_UP
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     year = today.year
 
     accrual_types = LeaveType.objects.filter(

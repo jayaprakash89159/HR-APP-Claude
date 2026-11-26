@@ -12,7 +12,7 @@ from drf_spectacular.utils import extend_schema
 def dashboard_stats(request):
     from apps.attendance.models import Attendance
     from apps.leave_management.models import LeaveApplication
-    today = timezone.now().date()
+    today = timezone.localdate()
     try:
         emp = request.user.employee_profile
         today_att = Attendance.objects.filter(employee=emp, date=today).first()

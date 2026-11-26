@@ -290,7 +290,7 @@ class EmployeeLifecycleAPIView(APIView):
         if action == 'exit':
             exit_case, _ = EmployeeExit.objects.get_or_create(
                 employee=employee,
-                defaults={'resignation_date': request.data.get('resignation_date') or timezone.now().date(),
+                defaults={'resignation_date': request.data.get('resignation_date') or timezone.localdate(),
                           'requested_last_working_day': request.data.get('requested_last_working_day'),
                           'exit_type': request.data.get('exit_type', 'resignation'), 'reason': request.data.get('reason', '')},
             )

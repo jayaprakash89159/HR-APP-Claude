@@ -181,13 +181,13 @@ class Employee(models.Model):
 
     @property
     def age(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         dob = self.date_of_birth
         return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
 
     @property
     def years_of_service(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         joined = self.joining_date
         return today.year - joined.year - ((today.month, today.day) < (joined.month, joined.day))
 

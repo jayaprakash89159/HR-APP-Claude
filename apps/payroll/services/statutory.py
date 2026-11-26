@@ -8,6 +8,7 @@ from datetime import date
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 
 from .policy import age_on, employee_state, labour_welfare_fund, professional_tax, statutory_setting
+from django.utils import timezone
 
 CENT = Decimal('0.01')
 RUPEE = Decimal('1')
@@ -23,7 +24,7 @@ def calculate_statutory(employee, basic, gross, *, on_date=None, month=None, rem
     remuneration: earned total remuneration for the 50% wage rule (defaults to gross)
     esi_eligibility_gross: fixed monthly gross at the start of the ESI contribution period
     """
-    on_date = on_date or date.today()
+    on_date = on_date or timezone.localdate()
     month = month or on_date.month
     setting = setting if setting is not None else statutory_setting(on_date)
     result = {

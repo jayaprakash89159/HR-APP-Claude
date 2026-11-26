@@ -33,7 +33,7 @@ class ManualAttendanceMarkView(APIView):
 
         employee_id = request.data.get('employee_id')
         employee_code = request.data.get('employee_code')
-        attendance_date = request.data.get('date') or timezone.now().date().isoformat()
+        attendance_date = request.data.get('date') or timezone.localdate().isoformat()
         status = request.data.get('status', 'present')
 
         if employee_id:
@@ -117,8 +117,8 @@ class ManualAttendanceMarkView(APIView):
             'date': att_date.isoformat(),
             'status': attendance.status,
             'approval_status': attendance.approval_status,
-            'clock_in': attendance.clock_in.isoformat() if attendance.clock_in else None,
-            'clock_out': attendance.clock_out.isoformat() if attendance.clock_out else None,
+            'clock_in': timezone.localtime(attendance.clock_in).isoformat() if attendance.clock_in else None,
+            'clock_out': timezone.localtime(attendance.clock_out).isoformat() if attendance.clock_out else None,
             'message': 'Attendance marked successfully by manager/HR'
         }, status=201 if created else 200)
 
@@ -137,7 +137,7 @@ class ClockInView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         # Check if already clocked in today
@@ -222,7 +222,7 @@ class ClockInView(APIView):
         return Response({
             'success': True,
             'message': 'Clocked in successfully — pending approval',
-            'clock_in': attendance.clock_in.isoformat(),
+            'clock_in': timezone.localtime(attendance.clock_in).isoformat(),
             'within_geofence': within_geofence,
             'late_minutes': attendance.late_minutes,
             'status': attendance.status,
@@ -262,7 +262,7 @@ class ClockOutView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         try:
@@ -347,7 +347,7 @@ class ClockOutView(APIView):
         return Response({
             'success': True,
             'message': 'Clocked out successfully — pending approval',
-            'clock_out': attendance.clock_out.isoformat(),
+            'clock_out': timezone.localtime(attendance.clock_out).isoformat(),
             'working_hours': attendance.working_hours_display,
             'total_working_minutes': attendance.total_working_minutes,
             'overtime_minutes': attendance.overtime_minutes,
@@ -369,7 +369,7 @@ class BreakInView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         try:
@@ -396,7 +396,7 @@ class BreakInView(APIView):
             is_processed=True,
         )
 
-        return Response({'success': True, 'message': 'Break started', 'break_in': attendance.break_in.isoformat()})
+        return Response({'success': True, 'message': 'Break started', 'break_in': timezone.localtime(attendance.break_in).isoformat()})
 
 
 @extend_schema(request=None, responses=None)
@@ -413,7 +413,7 @@ class BreakOutView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         try:
@@ -450,7 +450,7 @@ class BreakOutView(APIView):
         return Response({
             'success': True,
             'message': 'Break ended',
-            'break_out': attendance.break_out.isoformat(),
+            'break_out': timezone.localtime(attendance.break_out).isoformat(),
             'break_duration_minutes': break_minutes,
             'total_break_minutes': attendance.total_break_minutes,
         })
@@ -523,7 +523,7 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         """Get today's attendance for current user"""
         try:
             employee = request.user.employee_profile
-            today = timezone.now().date()
+            today = timezone.localdate()
             attendance = Attendance.objects.filter(employee=employee, date=today).first()
             if attendance:
                 from apps.attendance.serializers import AttendanceSerializer
@@ -600,8 +600,8 @@ class AttendanceViewSet(viewsets.ModelViewSet):
             'employee_code': a.employee.employee_code,
             'department': a.employee.department.name if a.employee.department else None,
             'date': a.date.isoformat(),
-            'clock_in': a.clock_in.isoformat() if a.clock_in else None,
-            'clock_out': a.clock_out.isoformat() if a.clock_out else None,
+            'clock_in': timezone.localtime(a.clock_in).isoformat() if a.clock_in else None,
+            'clock_out': timezone.localtime(a.clock_out).isoformat() if a.clock_out else None,
             'effective_working_minutes': a.effective_working_minutes,
             'status': a.status,
             'clock_in_within_geofence': a.clock_in_within_geofence,

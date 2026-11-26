@@ -117,7 +117,7 @@ def employee_lifecycle(request):
         elif action == 'exit':
             EmployeeExit.objects.update_or_create(
                 employee=selected,
-                defaults={'resignation_date': request.POST.get('resignation_date') or timezone.now().date(),
+                defaults={'resignation_date': request.POST.get('resignation_date') or timezone.localdate(),
                           'requested_last_working_day': request.POST.get('requested_last_working_day') or None,
                           'exit_type': request.POST.get('exit_type', 'resignation'), 'reason': request.POST.get('reason', '')},
             )
@@ -481,7 +481,7 @@ def payroll_employee_salary_add(request):
                 conveyance_allowance=data.get('conveyance_allowance') or 0,
                 other_allowances=data.get('other_allowances') or 0,
                 gross_salary=data.get('gross_salary') or 0,
-                effective_from=data.get('effective_from') or timezone.now().date(),
+                effective_from=data.get('effective_from') or timezone.localdate(),
                 effective_to=data.get('effective_to') or None,
                 salary_type=data.get('salary_type', 'monthly'),
                 revision_reason=(data.get('revision_reason') or '').strip(),
@@ -581,8 +581,8 @@ def payroll_period_add(request):
             name=(data.get('name') or f"Payroll {data.get('month')}/{data.get('year')}").strip(),
             month=data.get('month') or 1,
             year=data.get('year') or timezone.now().year,
-            from_date=data.get('from_date') or timezone.now().date(),
-            to_date=data.get('to_date') or timezone.now().date(),
+            from_date=data.get('from_date') or timezone.localdate(),
+            to_date=data.get('to_date') or timezone.localdate(),
             status=data.get('status', 'draft'),
             total_employees=data.get('total_employees') or 0,
             total_gross=data.get('total_gross') or 0,
@@ -709,7 +709,7 @@ def employee_add(request):
                     department=dept,
                     designation=desig,
                     location=loc,
-                    joining_date=data.get('joining_date') or timezone.now().date(),
+                    joining_date=data.get('joining_date') or timezone.localdate(),
                     employment_type=data.get('employment_type','permanent'),
                     status='active',
                     current_address=data.get('current_address',''),
@@ -1363,7 +1363,7 @@ def attendance_list(request):
     from apps.attendance.models import Attendance
     from apps.employees.models import Department, Employee
     from datetime import date, timedelta
-    today = timezone.now().date()
+    today = timezone.localdate()
     date_from = request.GET.get('date_from', (today - timezone.timedelta(days=6)).isoformat())
     date_to = request.GET.get('date_to', today.isoformat())
     dept_id = request.GET.get('dept','')

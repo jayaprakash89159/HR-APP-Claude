@@ -7,6 +7,7 @@ import '../services/attendance_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/stat_card.dart';
 import '../widgets/leave_balance_card.dart';
+import '../utils/time_format.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -223,9 +224,9 @@ class _AttendanceClockCard extends StatelessWidget {
           // Clock In/Out times
           Row(
             children: [
-              _TimeInfo(label: 'In', time: clockIn != null ? DateFormat('HH:mm').format(DateTime.parse(clockIn)) : '--:--', color: AppTheme.secondary),
+              _TimeInfo(label: 'In', time: formatApiTime(clockIn), color: AppTheme.secondary),
               Container(width: 1, height: 32, color: Colors.white12, margin: const EdgeInsets.symmetric(horizontal: 16)),
-              _TimeInfo(label: 'Out', time: clockOut != null ? DateFormat('HH:mm').format(DateTime.parse(clockOut)) : '--:--', color: AppTheme.danger),
+              _TimeInfo(label: 'Out', time: formatApiTime(clockOut), color: AppTheme.danger),
               Container(width: 1, height: 32, color: Colors.white12, margin: const EdgeInsets.symmetric(horizontal: 16)),
               _TimeInfo(
                 label: 'Hours',

@@ -12,7 +12,7 @@ def send_birthday_notifications():
     from apps.employees.models import Employee
     from apps.notifications.models import Notification
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     birthdays = Employee.objects.filter(
         date_of_birth__month=today.month,
         date_of_birth__day=today.day,
@@ -37,7 +37,7 @@ def send_anniversary_notifications():
     from apps.employees.models import Employee
     from apps.notifications.models import Notification
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     anniversaries = Employee.objects.filter(
         joining_date__month=today.month,
         joining_date__day=today.day,

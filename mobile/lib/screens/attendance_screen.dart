@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../services/attendance_service.dart';
 import '../utils/app_theme.dart';
+import '../utils/time_format.dart';
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -56,7 +57,7 @@ class _AttendanceTile extends StatelessWidget {
           child: Icon(Icons.calendar_today_outlined, color: AppTheme.primary, size: 18),
         ),
         title: Text(date == null ? 'Attendance' : DateFormat('EEE, dd MMM yyyy').format(date)),
-        subtitle: Text('${record['clock_in'] ?? '--:--'}  -  ${record['clock_out'] ?? '--:--'}'),
+        subtitle: Text('${formatApiTime(record['clock_in'])}  -  ${formatApiTime(record['clock_out'])}'),
         trailing: Text(status, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
       ),
     );

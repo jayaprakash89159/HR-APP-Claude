@@ -159,7 +159,7 @@ class PayrollReleaseAPIView(APIView):
             status='released',
             released_at=period.released_at,
             released_by=request.user,
-            payment_date=request.data.get('payment_date') or timezone.now().date(),
+            payment_date=request.data.get('payment_date') or timezone.localdate(),
             payment_mode=request.data.get('payment_mode', 'bank_transfer'),
             bank_reference=request.data.get('bank_reference', ''),
         )

@@ -204,7 +204,7 @@ class Command(BaseCommand):
         from apps.employees.models import Employee
         from apps.shifts.models import Shift
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         demo_codes = ['EMP001', 'EMP002', 'EMP003', 'EMP004']
         employees = list(Employee.objects.filter(status='active', employee_code__in=demo_codes))
 
@@ -255,7 +255,7 @@ class Command(BaseCommand):
         try:
             emp = Employee.objects.get(employee_code='EMP004')
             lt  = LeaveType.objects.get(code='CL')
-            today = timezone.now().date()
+            today = timezone.localdate()
             if not LeaveApplication.objects.filter(employee=emp).exists():
                 LeaveApplication.objects.create(
                     employee=emp, leave_type=lt,

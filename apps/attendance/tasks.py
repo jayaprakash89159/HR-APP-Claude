@@ -34,5 +34,5 @@ def auto_punch_out():
 @shared_task(name='apps.attendance.tasks.generate_daily_summary')
 def generate_daily_summary():
     """Return the current day's recorded attendance without creating records."""
-    today = timezone.now().date()
+    today = timezone.localdate()
     return f'Attendance summary available for {today}; no records were created'

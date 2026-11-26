@@ -286,3 +286,21 @@ class LoginAndDemoDataTests(BaseFixture):
         with mock.patch.dict(os.environ, {'SEED_DEMO_DATA': 'false'}):
             call_command('create_demo_data', stdout=open(os.devnull, 'w'))
         self.assertFalse(User.objects.filter(email='admin@worksphere.hr').exists())
+
+
+class AttendanceTimezoneTests(BaseFixture):
+    """Clock times must use the org's local date and be returned with the
+    local offset (12:47 PM IST was shown as 07:17 in the app)."""
+
+    def test_clock_in_just_after_midnight_ist_uses_local_date_and_offset(self):
+        from datetime import datetime, timezone as dt_timezone
+        # 2026-11-25 19:00 UTC == 2026-11-26 00:30 IST
+        fixed_now = datetime(2026, 11, 25, 19, 0, tzinfo=dt_timezone.utc)
+        with mock.patch('django.utils.timezone.now', return_value=fixed_now):
+            response = self.client_for(self.employee_user).post(
+                '/api/v1/attendance/clock-in/', {'source': 'mobile'}, format='multipart')
+        self.assertEqual(response.status_code, 200, response.data)
+        attendance = Attendance.objects.get(employee=self.employee)
+        self.assertEqual(attendance.date, date(2026, 11, 26))
+        self.assertTrue(response.data['clock_in'].startswith('2026-11-26T00:30'), response.data['clock_in'])
+        self.assertTrue(response.data['clock_in'].endswith('+05:30'), response.data['clock_in'])
