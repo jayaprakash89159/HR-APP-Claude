@@ -1,5 +1,7 @@
 import uuid
 from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.utils import timezone
 
@@ -47,6 +49,14 @@ class ApprovalRule(models.Model):
     name = models.CharField(max_length=50)
     approver_role = models.CharField(max_length=30, choices=APPROVER_ROLE_CHOICES, default='manager')
     is_required = models.BooleanField(default=True)
+    APPROVAL_MODE_CHOICES = [('sequential', 'Sequential'), ('parallel', 'Parallel')]
+    approval_mode = models.CharField(max_length=12, choices=APPROVAL_MODE_CHOICES, default='sequential')
+    required_approvals = models.PositiveIntegerField(default=1)
+    threshold_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    sla_hours = models.PositiveIntegerField(default=48)
+    escalation_after_hours = models.PositiveIntegerField(default=24)
+    escalation_role = models.CharField(max_length=30, choices=APPROVER_ROLE_CHOICES, blank=True)
+    allow_return_for_correction = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -188,8 +198,19 @@ class ApprovalWorkflow(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     module = models.ForeignKey(ApprovalModule, on_delete=models.CASCADE, related_name='workflow_records')
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='approval_workflows')
+    workflow_type = models.CharField(max_length=50, default='employee_request')
+    content_type = models.ForeignKey(ContentType, null=True, blank=True, on_delete=models.SET_NULL)
+    object_id = models.UUIDField(null=True, blank=True)
+    target = GenericForeignKey('content_type', 'object_id')
+    amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     current_level = models.PositiveIntegerField(default=1)
-    status = models.CharField(max_length=20, default='pending')
+    status = models.CharField(max_length=30, default='pending')
+    due_at = models.DateTimeField(null=True, blank=True)
+    escalated_at = models.DateTimeField(null=True, blank=True)
+    correction_requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                                  on_delete=models.SET_NULL, related_name='correction_requested_workflows')
+    correction_remarks = models.TextField(blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -198,3 +219,68 @@ class ApprovalWorkflow(models.Model):
 
     def __str__(self):
         return f'{self.module.label} - {self.employee}'
+
+    def request_correction(self, user, remarks=''):
+        self.status = 'correction_required'
+        self.correction_requested_by = user
+        self.correction_remarks = remarks
+        self.save(update_fields=['status', 'correction_requested_by', 'correction_remarks', 'updated_at'])
+
+
+class ApprovalDelegation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    delegator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='delegations_given')
+    delegate = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='delegations_received')
+    module = models.ForeignKey(ApprovalModule, null=True, blank=True, on_delete=models.CASCADE, related_name='delegations')
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    reason = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'workflow_approval_delegations'
+        indexes = [models.Index(fields=['delegator', 'starts_at', 'ends_at'])]
+
+    def is_valid(self, at=None):
+        at = at or timezone.now()
+        return self.is_active and self.starts_at <= at <= self.ends_at
+
+
+class ApprovalStep(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'),
+        ('correction_required', 'Correction Required'), ('skipped', 'Skipped'),
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(ApprovalWorkflow, on_delete=models.CASCADE, related_name='steps')
+    rule = models.ForeignKey(ApprovalRule, on_delete=models.PROTECT, related_name='steps')
+    approver = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name='approval_steps')
+    delegated_from = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name='delegated_approval_steps')
+    level_number = models.PositiveIntegerField()
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default='pending')
+    acted_at = models.DateTimeField(null=True, blank=True)
+    remarks = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'workflow_approval_steps'
+        ordering = ['level_number', 'id']
+
+
+class ApprovalAction(models.Model):
+    ACTION_CHOICES = [
+        ('approve', 'Approve'), ('reject', 'Reject'), ('return', 'Return for Correction'),
+        ('escalate', 'Escalate'), ('delegate', 'Delegate'),
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(ApprovalWorkflow, on_delete=models.CASCADE, related_name='actions')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'workflow_approval_actions'
+        ordering = ['-created_at']

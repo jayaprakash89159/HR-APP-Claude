@@ -619,8 +619,9 @@ class AttendanceViewSet(viewsets.ModelViewSet):
     def approve(self, request, pk=None):
         """Approve or reject a single attendance punch."""
         user = request.user
+        # Auditors can view pending approvals but never decide them.
         if not (user.is_manager or user.is_reporting_manager or user.is_project_manager
-                or user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor')):
+                or user.has_role('super_admin', 'hr_admin', 'hr_executive')):
             return Response({'error': 'Permission denied'}, status=403)
 
         try:
@@ -628,8 +629,11 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         except Attendance.DoesNotExist:
             return Response({'error': 'Attendance record not found'}, status=404)
 
+        if attendance.employee.user_id == user.id:
+            return Response({'error': 'You cannot approve your own attendance'}, status=403)
+
         # Managers can only act on their own team's punches
-        if not user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor'):
+        if not user.has_role('super_admin', 'hr_admin', 'hr_executive'):
             try:
                 manager_emp = user.employee_profile
                 if attendance.employee.reporting_manager_id != manager_emp.id:
@@ -654,7 +658,7 @@ class AttendanceViewSet(viewsets.ModelViewSet):
             # in reports — mark it explicitly so HR can see it was disputed.
             attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
                 f"Rejected by {user.email} on {timezone.now().strftime('%Y-%m-%d %H:%M')}: {attendance.approval_remarks}"
-        attendance.save(update_fields=['approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
+        attendance.save(update_fields=['status', 'approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
 
         from apps.attendance.serializers import AttendanceSerializer
         return Response({

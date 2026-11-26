@@ -1,0 +1,128 @@
+{% extends "base/base.html" %}
+{% block title %}Tax Declaration{% endblock %}
+{% block page_title %}Income Tax Declaration{% endblock %}
+{% block page_subtitle %}Choose your tax regime, declare investments and download Form 16{% endblock %}
+{% block content %}
+<div class="space-y-5 max-w-4xl">
+  <div class="bg-white rounded-xl shadow-sm border p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-xs text-gray-400 uppercase font-semibold">Financial year</p>
+        <p class="text-lg font-bold text-gray-900" id="fyLabel">—</p>
+      </div>
+      <div class="flex gap-2">
+        <span id="statusBadge" class="px-3 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">—</span>
+        <a id="form16Link" href="/api/v1/payroll/form16/" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700"><i class="fas fa-download mr-1"></i>Form 16 Part B</a>
+      </div>
+    </div>
+    <div id="comparison" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4"></div>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm border p-5 space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <label class="text-sm">Tax regime
+        <select id="regime" class="mt-1 w-full px-3 py-2 border rounded-lg text-sm">
+          <option value="new">New regime (default)</option>
+          <option value="old">Old regime (with deductions)</option>
+        </select>
+      </label>
+      <label class="text-sm flex items-end gap-2"><input type="checkbox" id="isMetro"> I rent in Delhi, Mumbai, Kolkata or Chennai</label>
+      <label class="text-sm">Income from previous employer this year
+        <input id="prevIncome" type="number" step="0.01" min="0" class="mt-1 w-full px-3 py-2 border rounded-lg text-sm">
+      </label>
+      <label class="text-sm">TDS deducted by previous employer
+        <input id="prevTds" type="number" step="0.01" min="0" class="mt-1 w-full px-3 py-2 border rounded-lg text-sm">
+      </label>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-semibold text-gray-900 text-sm">Investments and deductions <span class="text-xs text-gray-400 font-normal">(used in the old regime)</span></h3>
+        <button type="button" onclick="addItem()" class="text-xs font-semibold text-blue-600"><i class="fas fa-plus mr-1"></i>Add</button>
+      </div>
+      <div id="items" class="space-y-2"></div>
+    </div>
+
+    <div class="flex gap-2 justify-end">
+      <button type="button" onclick="save(false)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Save draft</button>
+      <button type="button" onclick="save(true)" class="px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white">Submit to payroll</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const csrfToken = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('csrftoken='))?.split('=')[1]||'';
+const SECTIONS = [['80C','80C - PF/PPF/ELSS/LIC/tuition'],['80CCD1B','80CCD(1B) - additional NPS'],['80D','80D - medical insurance'],
+  ['80E','80E - education loan interest'],['80G','80G - donations'],['24B','24(b) - home loan interest'],['HRA_RENT','Annual rent paid (HRA)'],['OTHER','Other']];
+let declaration = null;
+
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function itemRow(item={}){
+  const locked = item.status && item.status !== 'declared';
+  const opts = SECTIONS.map(([v,l])=>`<option value="${v}" ${item.section===v?'selected':''}>${l}</option>`).join('');
+  return `<div class="item-row grid grid-cols-12 gap-2 items-center" data-id="${esc(item.id||'')}" data-locked="${locked?'1':''}">
+    <select class="sec col-span-4 px-2 py-2 border rounded-lg text-sm" ${locked?'disabled':''}>${opts}</select>
+    <input class="desc col-span-3 px-2 py-2 border rounded-lg text-sm" placeholder="Description" value="${esc(item.description)}" ${locked?'disabled':''}>
+    <input class="amt col-span-2 px-2 py-2 border rounded-lg text-sm" type="number" step="0.01" min="0" value="${esc(item.declared_amount||'')}" ${locked?'disabled':''}>
+    <div class="col-span-3 text-xs flex items-center gap-2">
+      ${item.id ? `<label class="cursor-pointer text-blue-600"><i class="fas fa-paperclip"></i> Proof<input type="file" class="hidden" onchange="uploadProof('${esc(item.id)}', this)"></label>` : ''}
+      <span class="text-gray-400">${esc(item.status||'')}${item.approved_amount!=null?' · approved '+esc(item.approved_amount):''}</span>
+      ${locked?'':'<button type="button" onclick="this.closest(\'.item-row\').remove()" class="text-red-500 ml-auto"><i class="fas fa-trash"></i></button>'}
+    </div></div>`;
+}
+function addItem(){document.getElementById('items').insertAdjacentHTML('beforeend', itemRow());}
+
+function render(d){
+  declaration = d;
+  document.getElementById('fyLabel').textContent = d.financial_year;
+  document.getElementById('statusBadge').textContent = d.status;
+  document.getElementById('form16Link').href = `/api/v1/payroll/form16/?financial_year=${encodeURIComponent(d.financial_year)}`;
+  document.getElementById('regime').value = d.regime;
+  document.getElementById('isMetro').checked = d.is_metro;
+  document.getElementById('prevIncome').value = d.previous_employer_income;
+  document.getElementById('prevTds').value = d.previous_employer_tds;
+  document.getElementById('items').innerHTML = d.items.map(itemRow).join('');
+}
+
+async function load(){
+  const r = await fetch('/api/v1/payroll/tax/declaration/', {credentials:'include'});
+  if (!r.ok) { showToast('Could not load your declaration', 'error'); return; }
+  render(await r.json());
+  const c = await fetch('/api/v1/payroll/tax/regime-comparison/', {credentials:'include'});
+  if (c.ok) {
+    const data = await c.json();
+    document.getElementById('comparison').innerHTML = ['new','old'].filter(k=>data[k]).map(k=>`
+      <div class="rounded-lg border p-3"><p class="text-xs text-gray-400 uppercase font-semibold">${k} regime estimate</p>
+      <p class="text-lg font-bold">₹${Number(data[k].tax).toLocaleString('en-IN')}</p>
+      <p class="text-xs text-gray-500">Taxable income ₹${Number(data[k].taxable_income).toLocaleString('en-IN')} on current salary</p></div>`).join('');
+  }
+}
+
+async function save(submit){
+  const items = [...document.querySelectorAll('.item-row')].filter(r=>!r.dataset.locked).map(r=>({
+    section: r.querySelector('.sec').value, description: r.querySelector('.desc').value,
+    declared_amount: r.querySelector('.amt').value || 0}));
+  const body = {financial_year: declaration.financial_year, regime: document.getElementById('regime').value,
+    is_metro: document.getElementById('isMetro').checked, previous_employer_income: document.getElementById('prevIncome').value || 0,
+    previous_employer_tds: document.getElementById('prevTds').value || 0, items, submit};
+  const r = await fetch('/api/v1/payroll/tax/declaration/', {method:'POST', credentials:'include',
+    headers:{'X-CSRFToken': csrfToken, 'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if (!r.ok) { showToast(d.error || 'Could not save', 'error'); return; }
+  showToast(submit ? 'Declaration submitted to payroll' : 'Draft saved', 'success');
+  load();
+}
+
+async function uploadProof(id, input){
+  if (!input.files.length) return;
+  const form = new FormData(); form.append('proof', input.files[0]);
+  const r = await fetch(`/api/v1/payroll/tax/declaration/items/${id}/proof/`, {method:'POST', credentials:'include',
+    headers:{'X-CSRFToken': csrfToken}, body: form});
+  const d = await r.json();
+  showToast(r.ok ? 'Proof uploaded' : (d.error || 'Upload failed'), r.ok ? 'success' : 'error');
+  if (r.ok) load();
+}
+load();
+</script>
+{% endblock %}

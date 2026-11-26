@@ -1,0 +1,26 @@
+# ================================================================
+# WorkSphere HR - HTTPS overlay
+# Use on top of the production compose file:
+#   docker compose -f docker-compose.ec2.yml -f docker-compose.tls.yml up -d
+#
+# Before the first start:
+#   1. Point your domain's DNS at the server.
+#   2. Get a certificate (cert name must be "worksphere"):
+#        sudo certbot certonly --standalone --cert-name worksphere -d hr.example.com
+#      (renewals: certbot renew --webroot -w ./nginx/certbot-www)
+#   3. In .env set: USE_TLS=True, ALLOWED_HOSTS=hr.example.com,
+#      CSRF_TRUSTED_ORIGINS=https://hr.example.com
+# ================================================================
+
+services:
+  nginx:
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.tls.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./nginx/certbot-www:/var/www/certbot:ro
+
+  django:
+    environment:
+      USE_TLS: "True"

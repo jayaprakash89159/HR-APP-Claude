@@ -9,6 +9,7 @@ from rest_framework import status, permissions
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from django.utils import timezone
+from datetime import timedelta
 
 from apps.authentication.models import LoginHistory, DeviceToken
 
@@ -16,6 +17,7 @@ from apps.authentication.models import LoginHistory, DeviceToken
 @extend_schema(request=None, responses=None)
 class LoginAPIView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_scope = 'login'
 
     def post(self, request):
         email = request.data.get('email', '').strip().lower()
@@ -26,16 +28,29 @@ class LoginAPIView(APIView):
         if not email or not password:
             return Response({'error': 'Email and password required'}, status=400)
 
+        from apps.authentication.models import User
+        existing = User.objects.filter(email=email).first()
+        if existing and existing.is_locked:
+            return Response({'error': 'Account temporarily locked'}, status=403)
+
         user = authenticate(request, username=email, password=password)
 
         if user is None:
+            # Count failures here too; previously only the web login locked accounts.
+            if existing:
+                existing.failed_login_attempts += 1
+                if existing.failed_login_attempts >= 5:
+                    existing.locked_until = timezone.now() + timedelta(minutes=30)
+                existing.save(update_fields=['failed_login_attempts', 'locked_until'])
             return Response({'error': 'Invalid credentials'}, status=401)
 
         if not user.is_active:
             return Response({'error': 'Account deactivated'}, status=403)
 
-        if user.is_locked:
-            return Response({'error': 'Account temporarily locked'}, status=403)
+        if user.failed_login_attempts or user.locked_until:
+            user.failed_login_attempts = 0
+            user.locked_until = None
+            user.save(update_fields=['failed_login_attempts', 'locked_until'])
 
         # Generate JWT tokens
         refresh = RefreshToken.for_user(user)

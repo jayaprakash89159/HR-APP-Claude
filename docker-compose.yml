@@ -2,9 +2,9 @@
 # WorkSphere HR - Production Docker Compose
 # All issues fixed:
 #   1. celery-beat waits for migrations using table-check script
-#   2. All Redis URLs hardcoded (no variable interpolation)
+#   2. Secrets come from .env (compose stops if one is missing)
 #   3. No SSL volume mounts
-#   4. Correct DB credentials everywhere
+#   4. Demo data only when SEED_DEMO_DATA=true
 # ================================================================
 
 services:
@@ -19,12 +19,12 @@ services:
     environment:
       POSTGRES_DB:       worksphere_hr
       POSTGRES_USER:     worksphere
-      POSTGRES_PASSWORD: worksphere123
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U worksphere -d worksphere_hr"]
       interval: 10s
@@ -45,13 +45,13 @@ services:
       redis-server
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
-      --requirepass worksphere123
+      --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - redis_data:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "worksphere123", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -75,16 +75,19 @@ services:
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
-      REDIS_URL:             "redis://:worksphere123@redis:6379/0"
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_URL:             "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
       DEBUG:                 "False"
       ALLOWED_HOSTS:         "localhost,127.0.0.1,0.0.0.0,django,nginx,worksphere_django"
       CSRF_TRUSTED_ORIGINS:  "http://localhost,http://localhost:80,http://localhost:8000,http://127.0.0.1,http://127.0.0.1:8000,http://0.0.0.0:8000,http://django,http://django:8000,http://nginx,http://nginx:80"
       TIME_ZONE:             "Asia/Kolkata"
       COMPANY_NAME:          "WorkSphere HR"
+      USE_TLS:               "${USE_TLS:-False}"
+      CORS_ALLOWED_ORIGINS:  "${CORS_ALLOWED_ORIGINS:-}"
+      SEED_DEMO_DATA:        "${SEED_DEMO_DATA:-false}"
     command: >
       sh -c "
         python manage.py wait_for_db &&
@@ -128,11 +131,11 @@ services:
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
-      REDIS_URL:             "redis://:worksphere123@redis:6379/0"
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_URL:             "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
     command: >
       sh -c "
         python manage.py wait_for_db &&
@@ -165,11 +168,11 @@ services:
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
-      REDIS_URL:             "redis://:worksphere123@redis:6379/0"
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_URL:             "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
     # wait_for_migrations.py polls until django_celery_beat_periodictask exists
     command: >
       sh -c "
@@ -199,24 +202,24 @@ services:
     restart: unless-stopped
     environment:
       DJANGO_SETTINGS_MODULE: worksphere.settings
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
       DB_HOST:               postgres
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     command: >
       sh -c "
         python /app/scripts/wait_for_migrations.py &&
         celery -A worksphere flower
         --port=5555
-        --basic_auth=admin:flower123
-        --broker=redis://:worksphere123@redis:6379/1
+        --basic_auth=${FLOWER_USER:?Set FLOWER_USER in .env}:${FLOWER_PASSWORD:?Set FLOWER_PASSWORD in .env}
+        --broker=redis://:${REDIS_PASSWORD}@redis:6379/1
       "
     ports:
-      - "5555:5555"
+      - "127.0.0.1:5555:5555"
     depends_on:
       postgres:
         condition: service_healthy
@@ -243,6 +246,8 @@ services:
     depends_on:
       django:
         condition: service_healthy
+        # nginx resolves "django" once at start; restart it when Django is recreated.
+        restart: true
     networks:
       - worksphere_net
 

@@ -51,15 +51,17 @@ def generate_payslip_pdf(payslip):
         ['Special allowance', _money(payslip.special_allowance)],
         ['Medical allowance', _money(payslip.medical_allowance)],
         ['Conveyance', _money(payslip.conveyance_allowance)],
+        ['Other earnings', _money(payslip.other_earnings)],
         ['Gross earnings', _money(payslip.gross_earnings)],
     ]
     deductions = [
         ['Deductions', 'Amount'],
-        ['LOP', _money(payslip.lop_amount)],
         ['PF', _money(payslip.pf_employee)],
         ['ESI', _money(payslip.esi_employee)],
         ['Professional tax', _money(payslip.professional_tax)],
         ['TDS', _money(payslip.tds)],
+        ['LWF', _money(payslip.lwf_employee)],
+        ['Other deductions', _money(payslip.other_deductions)],
         ['Total deductions', _money(payslip.total_deductions)],
     ]
     for data in (earnings, deductions):

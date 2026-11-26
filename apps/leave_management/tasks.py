@@ -8,6 +8,7 @@ def monthly_leave_accrual():
     from apps.employees.models import Employee
     from apps.leave_management.models import LeaveType, LeaveBalance
     from django.utils import timezone
+    from decimal import Decimal, ROUND_HALF_UP
 
     today = timezone.now().date()
     year = today.year
@@ -17,13 +18,15 @@ def monthly_leave_accrual():
     )
     count = 0
     for lt in accrual_types:
-        monthly_days = float(lt.days_allowed_per_year) / 12
+        monthly_days = (Decimal(lt.days_allowed_per_year) / 12).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
         for emp in Employee.objects.filter(status='active'):
+            # Monthly-accrual types earn their entitlement through `accrued`;
+            # seeding entitled_days as well would count the year twice.
             balance, _ = LeaveBalance.objects.get_or_create(
                 employee=emp, leave_type=lt, year=year,
-                defaults={'entitled_days': lt.days_allowed_per_year}
+                defaults={'entitled_days': 0}
             )
-            balance.accrued = round(float(balance.accrued) + monthly_days, 2)
+            balance.accrued = balance.accrued + monthly_days
             balance.save(update_fields=['accrued'])
             count += 1
 

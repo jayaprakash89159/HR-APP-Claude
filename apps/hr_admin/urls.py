@@ -7,6 +7,7 @@ app_name = 'hr_admin'
 urlpatterns = [
     path('',                                views.admin_dashboard,            name='admin_dashboard'),
     path('approval-flow/',                  views.approval_flow_dashboard,    name='approval_flow_dashboard'),
+    path('employee-lifecycle/',             views.employee_lifecycle,         name='employee_lifecycle'),
 
     # Payroll management (inside admin portal only)
     path('payroll/',                        views.payroll_management,         name='payroll_management'),
@@ -31,6 +32,7 @@ urlpatterns = [
     path('employees/bulk-upload/template/', views.employee_csv_template,      name='employee_csv_template'),
     path('employees/<uuid:pk>/',            views.employee_detail,            name='employee_detail'),
     path('employees/<uuid:pk>/edit/',       views.employee_edit,              name='employee_edit'),
+    path('employees/<uuid:pk>/bank/<int:bank_id>/verify/', views.employee_bank_verify, name='employee_bank_verify'),
 
     # Departments
     path('departments/',                    views.department_list,            name='department_list'),

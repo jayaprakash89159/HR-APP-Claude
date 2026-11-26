@@ -4,6 +4,7 @@ No Django Admin redirects. Everything is a proper custom page.
 Author: Senior Dev (20yr)
 """
 import csv, io, json, uuid
+from decimal import Decimal, InvalidOperation
 from functools import wraps
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
@@ -18,7 +19,11 @@ from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 
 from apps.authentication.models import User
-from apps.employees.models import Employee, Department, Designation
+from apps.employees.models import (
+    Employee, Department, Designation, EmployeeDocument, EmployeeExit,
+    EmployeeFinalSettlement, EmployeeKYCCheck, EmployeeMovement, EmployeeOffer,
+    EmployeeOnboarding,
+)
 from apps.workflow.models import ApprovalModule, ApprovalRule, ApprovalAssignment
 
 
@@ -42,6 +47,119 @@ def admin_dashboard(request):
         'stats': stats,
         'modules': modules,
     })
+
+
+@login_required
+def employee_lifecycle(request):
+    if not getattr(request.user, 'is_admin_portal', False):
+        raise PermissionDenied('Admin access required.')
+    employee_id = request.GET.get('employee', '')
+    search = request.GET.get('q', '').strip()
+    employees = Employee.objects.select_related('department', 'designation').order_by('first_name', 'last_name')
+    if search:
+        employees = employees.filter(
+            Q(first_name__icontains=search) | Q(last_name__icontains=search) |
+            Q(employee_code__icontains=search) | Q(official_email__icontains=search)
+        )
+    selected = Employee.objects.select_related('department', 'designation').filter(id=employee_id).first() if employee_id else None
+
+    if request.method == 'POST':
+        selected = get_object_or_404(Employee, id=request.POST.get('employee'))
+        action = request.POST.get('action')
+        if not request.user.can_manage_employees or selected.user_id == request.user.id:
+            messages.error(request, 'Only HR can process lifecycle actions, and not on their own record.')
+            return redirect(f'{reverse("hr_admin:employee_lifecycle")}?employee={selected.id}')
+        if action == 'offer':
+            EmployeeOffer.objects.create(
+                employee=selected, offer_number=request.POST.get('offer_number') or f'OFF-{uuid.uuid4().hex[:10].upper()}',
+                position_title=request.POST.get('position_title') or selected.designation.name,
+                offered_ctc=request.POST.get('offered_ctc') or 0, joining_date=request.POST.get('joining_date') or None,
+                status=request.POST.get('status', 'sent'), sent_at=timezone.now(), created_by=request.user,
+            )
+            messages.success(request, 'Offer created successfully.')
+        elif action == 'onboarding':
+            onboarding, _ = EmployeeOnboarding.objects.get_or_create(employee=selected)
+            onboarding.status = request.POST.get('status', 'in_progress')
+            onboarding.target_completion_date = request.POST.get('target_completion_date') or None
+            onboarding.owner = request.user
+            onboarding.checklist = {'identity': request.POST.get('identity') == 'on', 'bank': request.POST.get('bank') == 'on', 'policy': request.POST.get('policy') == 'on'}
+            if onboarding.status == 'completed': onboarding.completed_at = timezone.now()
+            onboarding.save()
+            messages.success(request, 'Onboarding updated successfully.')
+        elif action == 'kyc':
+            status_value = request.POST.get('status', 'submitted')
+            EmployeeKYCCheck.objects.update_or_create(
+                employee=selected, document_type=request.POST.get('document_type', 'other'),
+                defaults={'document_reference': request.POST.get('document_reference', ''), 'status': status_value,
+                          'verified_by': request.user if status_value == 'verified' else None,
+                          'verified_at': timezone.now() if status_value == 'verified' else None,
+                          'rejection_reason': request.POST.get('rejection_reason', '')},
+            )
+            messages.success(request, 'KYC check saved successfully.')
+        elif action == 'document':
+            EmployeeDocument.objects.create(
+                employee=selected, document_type=request.POST.get('document_type', 'other'),
+                file=request.FILES.get('file'), required=request.POST.get('required') == 'on',
+                due_date=request.POST.get('due_date') or None,
+                status='submitted' if request.FILES.get('file') else 'requested',
+            )
+            messages.success(request, 'Employee document saved successfully.')
+        elif action == 'movement':
+            movement = EmployeeMovement.objects.create(
+                employee=selected, movement_type=request.POST.get('movement_type', 'promotion'),
+                effective_date=request.POST.get('effective_date'), from_department=selected.department,
+                to_department=Department.objects.filter(id=request.POST.get('to_department')).first() or selected.department,
+                from_designation=selected.designation,
+                to_designation=Designation.objects.filter(id=request.POST.get('to_designation')).first() or selected.designation,
+                reason=request.POST.get('reason', ''), status='pending_approval', created_by=request.user,
+            )
+            messages.success(request, f'{movement.get_movement_type_display()} submitted for approval.')
+        elif action == 'exit':
+            EmployeeExit.objects.update_or_create(
+                employee=selected,
+                defaults={'resignation_date': request.POST.get('resignation_date') or timezone.now().date(),
+                          'requested_last_working_day': request.POST.get('requested_last_working_day') or None,
+                          'exit_type': request.POST.get('exit_type', 'resignation'), 'reason': request.POST.get('reason', '')},
+            )
+            messages.success(request, 'Exit case created successfully.')
+        elif action == 'settlement':
+            exit_case = getattr(selected, 'exit_case', None)
+            if exit_case:
+                amount_keys = ('payable_salary', 'leave_encashment', 'gratuity', 'notice_recovery', 'loan_recovery', 'other_adjustments')
+                if not any(request.POST.get(key, '').strip() for key in amount_keys):
+                    # No amounts entered: calculate the settlement automatically.
+                    from apps.payroll.services.settlement import compute_final_settlement
+                    try:
+                        values, _ = compute_final_settlement(exit_case)
+                    except ValueError as exc:
+                        messages.error(request, str(exc))
+                        return redirect(f'{reverse("hr_admin:employee_lifecycle")}?employee={selected.id}')
+                else:
+                    try:
+                        values = {key: Decimal(request.POST.get(key, '0') or '0') for key in amount_keys}
+                    except InvalidOperation:
+                        messages.error(request, 'Settlement amounts must be numbers.')
+                        return redirect(f'{reverse("hr_admin:employee_lifecycle")}?employee={selected.id}')
+                values['net_payable'] = values['payable_salary'] + values['leave_encashment'] + values['gratuity'] - values['notice_recovery'] - values['loan_recovery'] + values['other_adjustments']
+                EmployeeFinalSettlement.objects.update_or_create(exit_case=exit_case, defaults={**values, 'status': 'pending_approval'})
+                messages.success(request, 'Final settlement saved for approval.')
+            else:
+                messages.error(request, 'Create an exit case before preparing final settlement.')
+        return redirect(f'{reverse("hr_admin:employee_lifecycle")}?employee={selected.id}')
+
+    context = {
+        'employees': employees[:300], 'selected': selected, 'departments': Department.objects.filter(is_active=True),
+        'designations': Designation.objects.filter(is_active=True).select_related('department'), 'search': search,
+        'counts': {'offers': EmployeeOffer.objects.count(), 'onboarding': EmployeeOnboarding.objects.filter(status__in=['in_progress', 'blocked']).count(),
+                   'kyc': EmployeeKYCCheck.objects.filter(status__in=['pending', 'submitted']).count(), 'documents': EmployeeDocument.objects.filter(status__in=['requested', 'submitted']).count(),
+                   'movements': EmployeeMovement.objects.filter(status='pending_approval').count(), 'exits': EmployeeExit.objects.exclude(status='closed').count(),
+                   'settlements': EmployeeFinalSettlement.objects.filter(status='pending_approval').count()},
+        'offers': selected.offers.all()[:20] if selected else [], 'onboarding': getattr(selected, 'onboarding', None) if selected else None,
+        'kyc_checks': selected.kyc_checks.all()[:20] if selected else [], 'documents': selected.lifecycle_documents.all()[:20] if selected else [],
+        'movements': selected.movements.all()[:20] if selected else [], 'exit_case': getattr(selected, 'exit_case', None) if selected else None,
+        'settlement': getattr(getattr(selected, 'exit_case', None), 'final_settlement', None) if selected and getattr(selected, 'exit_case', None) else None,
+    }
+    return render(request, 'hr_admin/employee_lifecycle.html', context)
 
 
 @login_required
@@ -433,12 +551,20 @@ def payroll_periods(request):
             'status': period.get_status_display(),
             'employees': period.total_employees,
             'net': f"₹{period.total_net:,.2f}",
+            'downloads': [
+                ('PF ECR', reverse('payroll_pf_ecr', args=[period.id])),
+                ('ESI return', reverse('payroll_esi_return', args=[period.id])),
+            ] if period.status in ('approved', 'released', 'paid', 'locked') else [],
             'edit_url': reverse('hr_admin:payroll_period_edit', args=[period.id]),
         })
+    from apps.payroll.services.policy import financial_year_for
+    fy = financial_year_for(timezone.localdate())
     return render(request, 'hr_admin/payroll/list.html', {
         'title': 'Payroll Periods',
         'subtitle': 'Track payroll cycle creation, processing, approval, and payment status.',
-        'columns': ['Name', 'Month / Year', 'Status', 'Employees', 'Net Amount', 'Actions'],
+        'columns': ['Name', 'Month / Year', 'Status', 'Employees', 'Net Amount', 'Statutory Returns', 'Actions'],
+        'header_links': [(f'24Q Q{q} FY {fy}', f"{reverse('payroll_24q')}?financial_year={fy}&quarter={q}") for q in (1, 2, 3, 4)]
+                        + [(f'24Q Annexure II FY {fy}', f"{reverse('payroll_24q')}?financial_year={fy}&quarter=4&annexure=2")],
         'rows': rows,
         'add_url': reverse('hr_admin:payroll_period_add'),
         'add_label': 'Add Payroll Period',
@@ -613,17 +739,33 @@ def employee_add(request):
 def employee_detail(request, pk):
     from apps.employees.models import Employee, EmergencyContact, EmployeeBank
     emp = get_object_or_404(Employee, id=pk)
-    try:
-        bank = emp.bank_details.first()
-    except:
-        bank = None
-    try:
-        emergency = emp.emergency_contacts.first()
-    except:
-        emergency = None
+    bank = emp.bank_accounts.filter(is_primary=True, is_verified=True).first()
+    pending_bank = emp.bank_accounts.filter(is_verified=False).order_by('-id').first()
+    emergency = emp.emergency_contacts.order_by('-is_primary').first()
     return render(request, 'hr_admin/employees/detail.html', {
-        'emp': emp, 'bank': bank, 'emergency': emergency,
+        'emp': emp, 'bank': bank, 'pending_bank': pending_bank, 'emergency': emergency,
+        'can_verify_bank': request.user.can_manage_employees and emp.user_id != request.user.id,
     })
+
+
+@admin_required
+@require_http_methods(["POST"])
+def employee_bank_verify(request, pk, bank_id):
+    from apps.employees.models import EmployeeBank
+    from apps.employees.views import verify_bank_account
+    if not request.user.can_manage_employees:
+        raise PermissionDenied('HR access required.')
+    with transaction.atomic():
+        bank = get_object_or_404(EmployeeBank.objects.select_for_update().select_related('employee'), id=bank_id, employee_id=pk)
+        if bank.employee.user_id == request.user.id:
+            raise PermissionDenied('You cannot verify your own bank account.')
+        if request.POST.get('decision') == 'rejected':
+            bank.delete()
+            messages.success(request, 'Bank change rejected.')
+        else:
+            verify_bank_account(bank)
+            messages.success(request, 'Bank account verified and set as the salary account.')
+    return redirect('hr_admin:employee_detail', pk=pk)
 
 
 @admin_required
@@ -733,9 +875,7 @@ def employee_bulk_upload(request):
                     error_rows.append({'row': row_num, 'errors': [f"Department '{row['department_code']}' not found"], 'data': email})
                     continue
 
-                desig = Designation.objects.filter(
-                    Q(name__iexact=row['designation_name']) | Q(code__iexact=row.get('designation_code',''))
-                ).first()
+                desig = Designation.objects.filter(name__iexact=row['designation_name']).first()
                 if not desig:
                     error_rows.append({'row': row_num, 'errors': [f"Designation '{row['designation_name']}' not found"], 'data': email})
                     continue
@@ -1297,7 +1437,9 @@ def attendance_approvals(request):
 def attendance_approve_action(request, pk):
     """HR/Admin approves or rejects one attendance punch from the web UI."""
     from apps.attendance.models import Attendance
-    attendance = get_object_or_404(Attendance, id=pk)
+    attendance = get_object_or_404(Attendance.objects.select_related('employee'), id=pk)
+    if request.user.has_role('auditor') or attendance.employee.user_id == request.user.id:
+        raise PermissionDenied('You cannot approve this attendance record.')
     decision = request.POST.get('decision')
     if decision not in ('approved', 'rejected'):
         messages.error(request, 'Invalid decision.')
@@ -1307,10 +1449,12 @@ def attendance_approve_action(request, pk):
     attendance.approved_by = request.user
     attendance.approved_at = timezone.now()
     attendance.approval_remarks = request.POST.get('remarks', '')
+    if decision == 'approved' and attendance.clock_in and attendance.clock_out:
+        attendance.status = 'present'
     if decision == 'rejected':
         attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
             f"Rejected by {request.user.email} on {timezone.now().strftime('%Y-%m-%d %H:%M')}: {attendance.approval_remarks}"
-    attendance.save(update_fields=['approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
+    attendance.save(update_fields=['status', 'approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
 
     messages.success(request, f"Attendance for {attendance.employee.get_full_name()} on {attendance.date} {decision}.")
     return redirect('hr_admin:attendance_approvals')

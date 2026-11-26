@@ -4,7 +4,12 @@
 {% block page_subtitle %}{{ subtitle }}{% endblock %}
 {% block content %}
 <div class="space-y-5">
-  <div class="flex justify-end">
+  <div class="flex justify-end flex-wrap gap-2">
+    {% for label, url in header_links %}
+      <a href="{{ url }}" class="inline-flex items-center px-3 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50">
+        <i class="fas fa-file-csv mr-1.5"></i>{{ label }}
+      </a>
+    {% endfor %}
     {% if add_url %}
       <a href="{{ add_url }}" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700">
         <i class="fas fa-plus mr-2"></i>{{ add_label|default:'Add New' }}
@@ -26,7 +31,13 @@
           {% for row in rows %}
           <tr class="hover:bg-slate-50 align-top">
             {% for key, value in row.items %}
-              {% if key == 'edit_url' %}
+              {% if key == 'downloads' %}
+                <td class="px-4 py-3 text-sm">
+                  {% for label, url in value %}
+                    <a href="{{ url }}" class="inline-flex items-center px-2 py-1 mr-1 mb-1 bg-blue-50 text-blue-700 text-xs font-semibold rounded hover:bg-blue-100"><i class="fas fa-download mr-1"></i>{{ label }}</a>
+                  {% empty %}<span class="text-xs text-slate-400">After approval</span>{% endfor %}
+                </td>
+              {% elif key == 'edit_url' %}
                 <td class="px-4 py-3 text-sm">
                   <a href="{{ value }}" class="inline-flex items-center px-2.5 py-1.5 bg-slate-100 text-slate-700 text-xs font-semibold rounded hover:bg-slate-200">
                     <i class="fas fa-pen mr-1"></i>Edit

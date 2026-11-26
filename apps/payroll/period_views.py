@@ -11,6 +11,8 @@ from .models import EmployeeSalary, PayrollPeriod
 from .period_serializers import PayrollPeriodSerializer
 from .permissions import CanManagePayroll
 from .services import PayrollCalculationError, process_payroll_period
+from .services.adjustments import apply_loan_repayments
+from .services.calculator import payroll_employees
 
 
 class PayrollPeriodListCreateView(generics.ListCreateAPIView):
@@ -88,7 +90,7 @@ class PayrollPeriodTransitionView(APIView):
                 return response
 
             if action == 'process':
-                active_employees = PayrollPeriodTransitionView._active_employee_ids()
+                active_employees = set(payroll_employees(period).values_list('id', flat=True))
                 configured_employees = set(
                     EmployeeSalary.objects.filter(
                         employee_id__in=active_employees,
@@ -111,6 +113,9 @@ class PayrollPeriodTransitionView(APIView):
                 try:
                     period = process_payroll_period(period.pk, request.user)
                 except PayrollCalculationError as exc:
+                    # Return the period to draft so it can be fixed and processed again.
+                    period.status = 'draft'
+                    period.save(update_fields=['status'])
                     response = Response({'error': str(exc), 'details': exc.details}, status=status.HTTP_400_BAD_REQUEST)
                     self._log_transition(request, period, action, response.status_code, {'reason': 'payroll_calculation_failed', 'details': exc.details})
                     return response
@@ -125,6 +130,7 @@ class PayrollPeriodTransitionView(APIView):
             if action == 'approve':
                 period.approved_at, period.approved_by = now, request.user
                 period.payslips.filter(status='generated').update(status='approved')
+                apply_loan_repayments(period)
             elif action == 'release':
                 period.released_at, period.released_by = now, request.user
                 period.payslips.filter(status='approved').update(status='released', released_at=now, released_by=request.user)
@@ -139,8 +145,3 @@ class PayrollPeriodTransitionView(APIView):
         response = Response(PayrollPeriodSerializer(period).data)
         self._log_transition(request, period, action, response.status_code, {'remarks': request.data.get('remarks', '')})
         return response
-
-    @staticmethod
-    def _active_employee_ids():
-        from apps.employees.models import Employee
-        return set(Employee.objects.filter(status='active').values_list('id', flat=True))

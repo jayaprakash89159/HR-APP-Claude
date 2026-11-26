@@ -256,8 +256,13 @@ def payroll_report(request):
     if not getattr(request.user, 'can_manage_payroll', False) and not getattr(request.user, 'can_access_reports', False):
         raise PermissionDenied()
     today = timezone.now().date()
-    month = int(request.GET.get('month', today.month))
-    year = int(request.GET.get('year', today.year))
+    try:
+        month = int(request.GET.get('month', today.month))
+        year = int(request.GET.get('year', today.year))
+        if not 1 <= month <= 12:
+            raise ValueError
+    except (TypeError, ValueError):
+        month, year = today.month, today.year
     dept_id = request.GET.get('department', '')
 
     try:

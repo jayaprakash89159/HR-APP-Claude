@@ -5,13 +5,22 @@ Creates complete demo data for testing
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from datetime import date, timedelta
+import os
 import random
 
 
 class Command(BaseCommand):
-    help = 'Create demo data for WorkSphere HR'
+    help = 'Create demo data for WorkSphere HR (only when SEED_DEMO_DATA=true, or with --force)'
+
+    def add_arguments(self, parser):
+        parser.add_argument('--force', action='store_true', help='Seed even when SEED_DEMO_DATA is not true.')
 
     def handle(self, *args, **options):
+        # Demo accounts use well-known passwords, so they must never be created
+        # in production by accident (this command runs on every container start).
+        if os.environ.get('SEED_DEMO_DATA', 'false').lower() != 'true' and not options['force']:
+            self.stdout.write('Demo data skipped (set SEED_DEMO_DATA=true to seed a local/demo environment).')
+            return
         self.stdout.write('🔧 Setting up demo data...')
         try:
             self._create_users()

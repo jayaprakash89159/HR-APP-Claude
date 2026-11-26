@@ -180,7 +180,8 @@ class LeaveApplication(models.Model):
     def save(self, *args, **kwargs):
         if not self.application_number:
             import datetime
-            self.application_number = f"LA{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}"
+            # Timestamp alone collides when two leaves are filed in the same second.
+            self.application_number = f"LA{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:4].upper()}"
         super().save(*args, **kwargs)
 
 

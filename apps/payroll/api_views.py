@@ -1,12 +1,13 @@
 """WorkSphere HR - Payroll API Views"""
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import permissions
 from django.http import HttpResponse
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
+from rest_framework import permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from .models import PayslipRecord, PayrollPeriod
+from .services.bank_export import generate_bank_export_csv
 
 
 def serialize_payslip(ps, detail=False):
@@ -130,3 +131,65 @@ class PayrollSummaryAPIView(APIView):
             'total_net': float(p.payslips.aggregate(s=Sum('net_salary'))['s'] or 0),
             'status': p.status,
         } for p in periods])
+
+
+@extend_schema(request=None, responses=None)
+class PayrollReleaseAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        if not getattr(request.user, 'can_manage_payroll', False):
+            return Response({'error': 'Permission denied'}, status=403)
+        try:
+            period = PayrollPeriod.objects.get(pk=pk)
+        except PayrollPeriod.DoesNotExist:
+            return Response({'error': 'Payroll period not found.'}, status=404)
+        if period.status not in ('approved', 'processed'):
+            return Response({'error': f'Cannot release a period in {period.status} status.'}, status=409)
+        if not period.payslips.exists():
+            return Response({'error': 'The period has no payslips.'}, status=400)
+
+        period.status = 'released'
+        period.released_at = timezone.now()
+        period.released_by = request.user
+        period.remarks = request.data.get('remarks', period.remarks)
+        period.save(update_fields=['status', 'released_at', 'released_by', 'remarks'])
+
+        period.payslips.filter(status='approved').update(
+            status='released',
+            released_at=period.released_at,
+            released_by=request.user,
+            payment_date=request.data.get('payment_date') or timezone.now().date(),
+            payment_mode=request.data.get('payment_mode', 'bank_transfer'),
+            bank_reference=request.data.get('bank_reference', ''),
+        )
+        return Response({
+            'status': period.status,
+            'released_at': period.released_at.isoformat(),
+            'released_by': str(request.user.id),
+            'released_payslips': period.payslips.filter(status='released').count(),
+        })
+
+
+@extend_schema(request=None, responses=None)
+class PayrollBankExportAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        if not getattr(request.user, 'can_manage_payroll', False):
+            return Response({'error': 'Permission denied'}, status=403)
+        try:
+            period = PayrollPeriod.objects.get(pk=pk)
+        except PayrollPeriod.DoesNotExist:
+            return Response({'error': 'Payroll period not found.'}, status=404)
+        payslips = period.payslips.filter(status__in=('released', 'paid')).select_related('employee')
+        missing_bank = payslips.exclude(
+            employee__bank_accounts__is_primary=True, employee__bank_accounts__is_verified=True,
+        ).values_list('employee__employee_code', flat=True)
+        payload = {
+            'employees_without_verified_bank': list(missing_bank),
+            'period': {'id': str(period.id), 'name': period.name, 'month': period.month, 'year': period.year},
+            'rows': list(payslips.values('id', 'payslip_number', 'net_salary', 'status', 'employee__employee_code', 'employee__first_name', 'employee__last_name')),
+            'csv': generate_bank_export_csv(period, payslips, payment_mode='bank_transfer'),
+        }
+        return Response(payload)

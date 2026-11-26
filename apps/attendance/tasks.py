@@ -7,20 +7,19 @@ from django.utils import timezone
 def auto_punch_out():
     """Auto clock-out employees who forgot to clock out"""
     from apps.attendance.models import Attendance
-    today = timezone.now().date()
-    now = timezone.now()
+    now = timezone.localtime()
+    today = now.date()
 
-    # Find records with clock-in but no clock-out for today
+    # Clock-in sets status to present/late_mark/absent, so match on the punch itself.
     pending = Attendance.objects.filter(
         date=today,
         clock_in__isnull=False,
         clock_out__isnull=True,
-        status='present'
     )
 
     count = 0
     for record in pending:
-        record.clock_out = now.replace(hour=23, minute=59, second=0)
+        record.clock_out = now.replace(hour=23, minute=59, second=0, microsecond=0)
         total_mins = int((record.clock_out - record.clock_in).total_seconds() / 60)
         record.total_working_minutes = max(0, total_mins)
         record.effective_working_minutes = max(0, total_mins - record.total_break_minutes)

@@ -311,3 +311,139 @@ class EmployeeSkill(models.Model):
 
     class Meta:
         db_table = 'hr_employee_skills'
+
+
+class EmployeeOffer(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('sent', 'Sent'), ('accepted', 'Accepted'), ('declined', 'Declined'), ('expired', 'Expired')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='offers')
+    offer_number = models.CharField(max_length=30, unique=True)
+    position_title = models.CharField(max_length=200)
+    offered_ctc = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    joining_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='draft')
+    sent_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    declined_reason = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_offers'
+        ordering = ['-created_at']
+
+
+class EmployeeOnboarding(models.Model):
+    STATUS_CHOICES = [('not_started', 'Not Started'), ('in_progress', 'In Progress'), ('blocked', 'Blocked'), ('completed', 'Completed'), ('cancelled', 'Cancelled')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name='onboarding')
+    offer = models.ForeignKey(EmployeeOffer, null=True, blank=True, on_delete=models.SET_NULL, related_name='onboardings')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='not_started')
+    target_completion_date = models.DateField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='owned_onboardings')
+    checklist = models.JSONField(default=dict, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hr_employee_onboardings'
+
+
+class EmployeeKYCCheck(models.Model):
+    STATUS_CHOICES = [('pending', 'Pending'), ('submitted', 'Submitted'), ('verified', 'Verified'), ('rejected', 'Rejected')]
+    DOCUMENT_CHOICES = [('pan', 'PAN'), ('aadhaar', 'Aadhaar'), ('passport', 'Passport'), ('address', 'Address Proof'), ('other', 'Other')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='kyc_checks')
+    document_type = models.CharField(max_length=20, choices=DOCUMENT_CHOICES)
+    document_reference = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='pending')
+    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='verified_kyc_checks')
+    verified_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_kyc_checks'
+        unique_together = [('employee', 'document_type')]
+
+
+class EmployeeDocument(models.Model):
+    STATUS_CHOICES = [('requested', 'Requested'), ('submitted', 'Submitted'), ('approved', 'Approved'), ('rejected', 'Rejected')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='lifecycle_documents')
+    document_type = models.CharField(max_length=50)
+    file = models.FileField(upload_to='employees/lifecycle_documents/', null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='requested')
+    required = models.BooleanField(default=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_remarks = models.TextField(blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_lifecycle_documents'
+        ordering = ['employee', 'document_type']
+
+
+class EmployeeMovement(models.Model):
+    MOVEMENT_CHOICES = [('promotion', 'Promotion'), ('transfer', 'Transfer'), ('designation_change', 'Designation Change'), ('salary_revision', 'Salary Revision')]
+    STATUS_CHOICES = [('draft', 'Draft'), ('pending_approval', 'Pending Approval'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('applied', 'Applied')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='movements')
+    movement_type = models.CharField(max_length=25, choices=MOVEMENT_CHOICES)
+    effective_date = models.DateField()
+    from_department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name='outgoing_movements')
+    to_department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name='incoming_movements')
+    from_designation = models.ForeignKey(Designation, null=True, blank=True, on_delete=models.PROTECT, related_name='previous_movements')
+    to_designation = models.ForeignKey(Designation, null=True, blank=True, on_delete=models.PROTECT, related_name='new_movements')
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_employee_movements')
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='created_employee_movements')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_movements'
+        ordering = ['-effective_date']
+
+
+class EmployeeExit(models.Model):
+    STATUS_CHOICES = [('initiated', 'Initiated'), ('notice_period', 'Notice Period'), ('clearance', 'Clearance'), ('settlement_pending', 'Settlement Pending'), ('closed', 'Closed'), ('cancelled', 'Cancelled')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name='exit_case')
+    resignation_date = models.DateField()
+    requested_last_working_day = models.DateField(null=True, blank=True)
+    approved_last_working_day = models.DateField(null=True, blank=True)
+    exit_type = models.CharField(max_length=30, default='resignation')
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='initiated')
+    clearance_checklist = models.JSONField(default=dict, blank=True)
+    exit_interview_notes = models.TextField(blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_exits')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hr_employee_exits'
+
+
+class EmployeeFinalSettlement(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('pending_approval', 'Pending Approval'), ('approved', 'Approved'), ('paid', 'Paid'), ('disputed', 'Disputed')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    exit_case = models.OneToOneField(EmployeeExit, on_delete=models.CASCADE, related_name='final_settlement')
+    payable_salary = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    leave_encashment = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    gratuity = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    notice_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    loan_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    other_adjustments = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    net_payable = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_final_settlements')
+    paid_at = models.DateTimeField(null=True, blank=True)
+    payment_reference = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

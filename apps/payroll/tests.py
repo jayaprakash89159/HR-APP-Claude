@@ -1,14 +1,14 @@
 from datetime import date
 from decimal import Decimal
 
-from django.test import SimpleTestCase, override_settings
+from django.test import TestCase
 
 from .services.calculator import _working_dates
 from .services.formula import UnsafeFormulaError, evaluate_formula
 from .services.statutory import calculate_statutory
 
 
-class PayrollCalculationUtilityTests(SimpleTestCase):
+class PayrollCalculationUtilityTests(TestCase):
     def test_working_dates_exclude_weekends_and_holidays(self):
         dates = _working_dates(date(2026, 9, 7), date(2026, 9, 13), {date(2026, 9, 9)})
         self.assertEqual(dates, [date(2026, 9, 7), date(2026, 9, 8), date(2026, 9, 10), date(2026, 9, 11)])
@@ -31,8 +31,10 @@ class PayrollAdminCrudTests(TestCase):
         self.assertContains(response, 'Add Salary Component')
         self.assertContains(response, 'Edit')
 
-    @override_settings(PAYROLL_STATUTORY_RULES={})
-    def test_statutory_values_are_zero_without_explicit_rules(self):
+    def test_statutory_values_are_zero_without_settings(self):
+        from .models import StatutorySetting
+        StatutorySetting.objects.all().delete()
+
         class Statutory:
             is_pf_applicable = True
             is_esi_applicable = True
@@ -46,10 +48,9 @@ class PayrollAdminCrudTests(TestCase):
         self.assertEqual(result['esi_employee'], Decimal('0'))
         self.assertEqual(result['professional_tax'], Decimal('0'))
 
-    @override_settings(PAYROLL_STATUTORY_RULES={
-        'pf': {'enabled': True, 'employee_rate': '12', 'employer_rate': '12', 'wage_ceiling': '15000'},
-    })
-    def test_explicit_pf_rule_is_applied(self):
+    def test_pf_capped_at_wage_ceiling(self):
+        from .models import StatutorySetting
+
         class Statutory:
             is_pf_applicable = True
             is_esi_applicable = False
@@ -58,7 +59,8 @@ class PayrollAdminCrudTests(TestCase):
         class Employee:
             statutory = Statutory()
 
-        result = calculate_statutory(Employee(), Decimal('50000'), Decimal('70000'))
+        setting = StatutorySetting(effective_from=date(2025, 4, 1), apply_labour_code_wage_rule=False)
+        result = calculate_statutory(Employee(), Decimal('50000'), Decimal('70000'), setting=setting)
         self.assertEqual(result['pf_employee'], Decimal('1800.00'))
         self.assertEqual(result['pf_employer'], Decimal('1800.00'))
 
