@@ -3,7 +3,7 @@ from django.urls import path
 from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
-from apps.authentication.utils import employee_portal_only, manager_or_hr_portal_only
+from apps.authentication.utils import employee_portal_only, manager_or_hr_portal_only, approver_or_hr_only
 
 
 def attendance_context_view(request):
@@ -31,5 +31,5 @@ urlpatterns = [
     path('od/', employee_portal_only(login_required(lambda r: render(r, 'attendance/od.html'))), name='od'),
     path('short-time-off/', employee_portal_only(login_required(lambda r: render(r, 'attendance/sto.html'))), name='short_time_off'),
     path('team/', manager_or_hr_portal_only(login_required(lambda r: render(r, 'attendance/team.html'))), name='team'),
-    path('team/approvals/', manager_or_hr_portal_only(login_required(lambda r: render(r, 'attendance/team_approvals.html'))), name='team_approvals'),
+    path('team/approvals/', approver_or_hr_only(login_required(lambda r: render(r, 'attendance/team_approvals.html'))), name='team_approvals'),
 ]

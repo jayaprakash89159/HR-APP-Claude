@@ -1410,8 +1410,9 @@ def attendance_approvals(request):
     """Pending attendance punches awaiting admin/HR approval."""
     from apps.attendance.models import Attendance
     status_f = request.GET.get('status', 'pending')
-    from apps.workflow.approval_policy import hr_queue_filter
-    scope = hr_queue_filter(request.user)
+    from apps.workflow import approvers
+    # Decided records are history for everyone; pending ones only where HR may act.
+    scope = ~Q(approval_status='pending') | approvers.hr_queue_q(request.user, 'attendance', 'approval_level')
     qs = Attendance.objects.filter(scope).select_related('employee', 'employee__department', 'approved_by').order_by('-date', '-clock_in')
     if status_f:
         qs = qs.filter(approval_status=status_f)
@@ -1428,25 +1429,22 @@ def attendance_approve_action(request, pk):
     """HR/Admin approves or rejects one attendance punch from the web UI."""
     from apps.attendance.models import Attendance
     attendance = get_object_or_404(Attendance.objects.select_related('employee'), id=pk)
-    from apps.workflow.approval_policy import can_approve
-    if not can_approve(request.user, attendance.employee, hr_allowed=not request.user.has_role('auditor')):
-        raise PermissionDenied('Only this employee\u2019s reporting manager can approve this attendance record.')
+    from apps.workflow import approvers
+    if attendance.approval_status != 'pending':
+        messages.error(request, 'This attendance record has already been decided.')
+        return redirect('hr_admin:attendance_approvals')
+    stage, _ = approvers.stage_at(attendance.employee, 'attendance', attendance.approval_level)
+    if not approvers.can_act(request.user, attendance.employee, stage):
+        raise PermissionDenied(approvers.deny_message(stage))
     decision = request.POST.get('decision')
     if decision not in ('approved', 'rejected'):
         messages.error(request, 'Invalid decision.')
         return redirect('hr_admin:attendance_approvals')
 
-    attendance.approval_status = decision
-    attendance.approved_by = request.user
-    attendance.approved_at = timezone.now()
-    attendance.approval_remarks = request.POST.get('remarks', '')
-    if decision == 'approved' and attendance.clock_in and attendance.clock_out:
-        attendance.status = 'present'
-    if decision == 'rejected':
-        attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
-            f"Rejected by {request.user.email} on {timezone.now().strftime('%Y-%m-%d %H:%M')}: {attendance.approval_remarks}"
-    attendance.save(update_fields=['status', 'approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
-
+    from apps.attendance.views import decide_attendance
+    decide_attendance(attendance, request.user, decision, request.POST.get('remarks', ''))
+    if attendance.approval_status == 'pending':
+        decision = 'approved and sent to the next approver'
     messages.success(request, f"Attendance for {attendance.employee.get_full_name()} on {attendance.date} {decision}.")
     return redirect('hr_admin:attendance_approvals')
 

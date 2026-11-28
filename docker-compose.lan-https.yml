@@ -6,7 +6,7 @@
 services:
   nginx:
     ports:
-      - "443:443"
+      - "${WS_HTTPS_PORT:-443}:443"
     volumes:
       - ./nginx/lan-https.conf:/etc/nginx/extra/lan-https.conf:ro
       - ./nginx/lan-certs:/etc/nginx/lan-certs:ro

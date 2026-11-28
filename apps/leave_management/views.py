@@ -1,5 +1,5 @@
 """WorkSphere HR - Leave Management API Views"""
-from apps.workflow import approval_policy
+from apps.workflow import approval_policy, approvers
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -162,7 +162,8 @@ class LeaveApplicationDetailAPIView(APIView):
             app = LeaveApplication.objects.select_related('employee__reporting_manager', 'leave_type').get(id=pk)
         except LeaveApplication.DoesNotExist:
             return None
-        if user.is_admin_portal or app.employee.user_id == user.id or is_reporting_manager(user, app.employee):
+        if (user.is_admin_portal or app.employee.user_id == user.id
+                or approvers.in_chain(user, app.employee, 'leave')):
             return app
         return None
 
@@ -170,7 +171,8 @@ class LeaveApplicationDetailAPIView(APIView):
         """Approve, reject or cancel a leave application.
 
         The approval stage is taken from the application itself, not from the
-        request: stage 1 is the reporting manager, stage 2 is HR.
+        request; who may act at it comes from the employee's approval chain
+        (apps.workflow.approvers).
         """
         user = request.user
         new_status = request.data.get('status')
@@ -207,43 +209,37 @@ class LeaveApplicationDetailAPIView(APIView):
             if app.status != 'pending':
                 return Response({'error': f'Application is already {app.status}'}, status=409)
 
-            manager = app.employee.reporting_manager
-            has_manager = bool(manager and manager.user_id)
-            stage = 2 if (app.manager_status == 'approved' or not has_manager) else 1
+            stage, stage_count = approvers.stage_at(app.employee, 'leave', app.current_approval_level)
+            if not approvers.can_act(user, app.employee, stage):
+                return Response({'error': approvers.deny_message(stage)}, status=403)
             now = timezone.now()
+            is_final = stage.number >= stage_count
+            # Stage 1 is recorded in the manager_* fields and stage 2 in hr_*;
+            # a lone HR-team stage (no manager) keeps its historic hr_* home.
+            use_hr_fields = stage.number == 2 or (stage_count == 1 and stage.is_hr_team
+                                                  and stage.source == 'hr')
 
-            if stage == 1:
-                if not approval_policy.can_approve(user, app.employee, hr_allowed=is_hr):
-                    if approval_policy.manager_only():
-                        return Response({'error': 'Only the reporting manager can approve this leave'}, status=403)
-                    return Response({'error': 'Only the reporting manager or HR can act at the manager stage'}, status=403)
-                app.manager_status = new_status
-                app.manager_reviewed_by = user
-                app.manager_reviewed_at = now
-                app.manager_remarks = remarks
-                if new_status != 'approved':
-                    app.status = 'rejected'
-                elif approval_policy.leave_approval_levels() == 1:
-                    # Single-level policy: the manager's approval is final.
-                    error = _finalise_approval(app)
-                    if error:
-                        return error
-                else:
-                    app.current_approval_level = 2
-            else:
-                if not is_hr:
-                    return Response({'error': 'Only HR can give final approval'}, status=403)
+            if use_hr_fields:
                 app.hr_status = new_status
                 app.hr_reviewed_by = user
                 app.hr_reviewed_at = now
                 app.hr_remarks = remarks
-                if not has_manager and not app.manager_status:
-                    app.manager_status = 'approved' if new_status == 'approved' else 'rejected'
-                app.status = new_status
-                if new_status == 'approved':
-                    error = _finalise_approval(app)
-                    if error:
-                        return error
+                if stage.number == 1 and not app.manager_status:
+                    app.manager_status = new_status
+            else:
+                app.manager_status = new_status
+                app.manager_reviewed_by = user
+                app.manager_reviewed_at = now
+                app.manager_remarks = remarks
+
+            if new_status != 'approved':
+                app.status = 'rejected'
+            elif is_final:
+                error = _finalise_approval(app)
+                if error:
+                    return error
+            else:
+                app.current_approval_level = stage.number + 1
             app.save()
         return Response(LeaveApplicationSerializer.serialize(app))
 
@@ -301,8 +297,9 @@ class LeavePendingApprovalsAPIView(APIView):
 
     ?status=pending (default) is the approval queue; approved / rejected /
     cancelled / all return history for the tabs on the approvals page.
-    Managers see their team; HR/admin see everyone, except that pending items
-    routed to another person's manager stay out of their queue.
+    Approvers see the people whose approval chain names them; HR/admin see
+    everyone, except (manager-only policy) pending items waiting on a named
+    approver.
     """
     permission_classes = [permissions.IsAuthenticated]
     STATUSES = ('pending', 'approved', 'rejected', 'cancelled')
@@ -321,24 +318,25 @@ class LeavePendingApprovalsAPIView(APIView):
             qs = qs.filter(status=wanted)
         if user.is_admin_portal:
             # Hide only pending items that belong to another approver's queue.
-            qs = qs.filter(~Q(status='pending') | approval_policy.hr_queue_filter(user))
+            qs = qs.filter(~Q(status='pending')
+                           | approvers.pending_queue_q(user, 'leave', 'current_approval_level'))
         else:
-            try:
-                manager_emp = user.employee_profile
-            except Exception:
-                return Response([])
-            qs = qs.filter(employee__reporting_manager=manager_emp)
-            if approval_policy.leave_approval_levels() == 2:
-                # With two levels, items the manager already approved wait for HR.
-                qs = qs.filter(~Q(status='pending') | Q(current_approval_level=1))
+            qs = qs.filter((~Q(status='pending') & approvers.visible_to_approver_q(user, 'leave'))
+                           | (Q(status='pending')
+                              & approvers.approver_queue_q(user, 'leave', 'current_approval_level')))
 
-        is_hr = getattr(user, 'can_manage_employees', False)
         result = []
         for app in qs[:200]:
             d = LeaveApplicationSerializer.serialize(app)
             d['employee_name'] = app.employee.get_full_name()
             d['department'] = app.employee.department.name if app.employee.department else '—'
-            d['can_review'] = (app.status == 'pending'
-                               and approval_policy.can_approve(user, app.employee, hr_allowed=is_hr))
+            can_review = False
+            if app.status == 'pending':
+                stage, stage_count = approvers.stage_at(app.employee, 'leave', app.current_approval_level)
+                can_review = approvers.can_act(user, app.employee, stage)
+                d['stage'] = stage.number
+                d['stage_count'] = stage_count
+                d['stage_approver'] = stage.as_dict()['approver_name']
+            d['can_review'] = can_review
             result.append(d)
         return Response(result)

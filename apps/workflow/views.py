@@ -184,16 +184,18 @@ class SwipeRequestAPIView(APIView):
                 employee = user.employee_profile
             except Exception:
                 return Response([])
-            # Own requests, plus the team's requests for reporting managers.
+            # Own requests, plus requests from people whose chain names this user.
+            from . import approvers
             qs = SwipeRequest.objects.filter(
-                Q(employee=employee) | Q(employee__reporting_manager=employee)
+                Q(employee=employee) | approvers.visible_to_approver_q(user, 'swipe_request')
             ).select_related('employee', 'attendance').order_by('-created_at')
         else:
             if not getattr(user, 'can_approve_leaves', False):
                 return Response({'error': 'Permission denied'}, status=403)
-            from .approval_policy import hr_queue_filter
-            qs = SwipeRequest.objects.filter(hr_queue_filter(user)).select_related(
-                'employee', 'attendance').order_by('-created_at')
+            from . import approvers
+            qs = SwipeRequest.objects.filter(
+                ~Q(status='pending') | approvers.hr_queue_q(user, 'swipe_request', 'current_level')
+            ).select_related('employee', 'attendance').order_by('-created_at')
         data = []
         for item in qs[:100]:
             data.append({
@@ -207,6 +209,7 @@ class SwipeRequestAPIView(APIView):
                 'reason': item.reason,
                 'status': item.status,
                 'current_level': item.current_level,
+                'can_review': item.status == 'pending' and can_decide_swipe_request(user, item),
                 'reviewer_remarks': item.reviewer_remarks,
                 'created_at': item.created_at.isoformat(),
             })
@@ -261,19 +264,11 @@ class SwipeRequestAPIView(APIView):
             current_level=1,
         )
 
-        from .approval_policy import manager_only, manager_user_id
-        module = ApprovalModule.objects.filter(name='swipe_request').first()
-        if manager_only() and manager_user_id(employee):
-            # Manager-only policy: the reporting manager is the one approver.
-            swipe_request.current_approver_id = manager_user_id(employee)
+        from . import approvers
+        stage, _ = approvers.stage_at(employee, 'swipe_request', 1)
+        if stage.approver_user_id:
+            swipe_request.current_approver_id = stage.approver_user_id
             swipe_request.save(update_fields=['current_approver'])
-        elif module:
-            rule = ApprovalRule.objects.filter(module=module, level_number=1, is_active=True).first()
-            if rule:
-                assignment = ApprovalAssignment.objects.filter(module=module, rule=rule, is_active=True).first()
-                if assignment:
-                    swipe_request.current_approver = assignment.user or (assignment.employee.user if assignment.employee else None)
-                    swipe_request.save(update_fields=['current_approver'])
 
         return Response({
             'success': True,
@@ -284,19 +279,11 @@ class SwipeRequestAPIView(APIView):
 
 
 def can_decide_swipe_request(user, swipe_request):
-    """Only the assigned approver, the reporting manager, or HR may decide; never the requester."""
-    employee = swipe_request.employee
-    if employee.user_id == user.id:
-        return False
-    from .approval_policy import is_manager_of, manager_only, manager_user_id
-    if manager_only() and manager_user_id(employee):
-        return is_manager_of(user, employee)
-    if swipe_request.current_approver_id and swipe_request.current_approver_id == user.id:
-        return True
-    manager = employee.reporting_manager
-    if manager and manager.user_id == user.id:
-        return True
-    return getattr(user, 'can_manage_employees', False)
+    """Whoever the employee's approval chain names for the current stage (or HR,
+    per apps.workflow.approvers); never the requester."""
+    from . import approvers
+    stage, _ = approvers.stage_at(swipe_request.employee, 'swipe_request', swipe_request.current_level)
+    return approvers.can_act(user, swipe_request.employee, stage)
 
 
 class SwipeRequestDecisionAPIView(APIView):
@@ -320,7 +307,18 @@ class SwipeRequestDecisionAPIView(APIView):
             return Response({'error': "decision must be 'approved' or 'rejected'"}, status=400)
 
         if decision == 'approved':
-            swipe_request.approve(request.user)
+            from . import approvers
+            next_level, is_final = approvers.next_level_after_approval(
+                swipe_request.employee, 'swipe_request', swipe_request.current_level)
+            if is_final:
+                swipe_request.approve(request.user)
+            else:
+                # Approved at this stage; the next approver decides next.
+                nxt, _ = approvers.stage_at(swipe_request.employee, 'swipe_request', next_level)
+                swipe_request.current_level = next_level
+                swipe_request.current_approver_id = nxt.approver_user_id
+                swipe_request.reviewer_remarks = remarks
+                swipe_request.save(update_fields=['current_level', 'current_approver', 'reviewer_remarks', 'updated_at'])
         else:
             swipe_request.reject(request.user, remarks)
 
@@ -329,4 +327,33 @@ class SwipeRequestDecisionAPIView(APIView):
             'status': swipe_request.status,
             'decision': decision,
             'remarks': remarks,
+        })
+
+
+class MyApproversAPIView(APIView):
+    """The signed-in employee's approval chain for every module (the mobile
+    "My Approvers" screen). HR may pass ?employee_id= to look at anyone."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from . import approvers
+        employee_id = request.query_params.get('employee_id')
+        if employee_id and getattr(request.user, 'can_manage_employees', False):
+            employee = Employee.objects.select_related('reporting_manager').filter(id=employee_id).first()
+        else:
+            employee = Employee.objects.select_related('reporting_manager').filter(user=request.user).first()
+        if not employee:
+            return Response({'error': 'Employee profile not found'}, status=404)
+        module = request.query_params.get('module')
+        rows = []
+        for key, label in approvers.MODULES:
+            if module and module != key:
+                continue
+            for stage in approvers.chain(employee, key):
+                rows.append({'module': key, 'module_label': label, **stage.as_dict()})
+        return Response({
+            'employee_id': str(employee.id),
+            'employee_name': employee.get_full_name(),
+            'modules': [{'key': k, 'label': v} for k, v in approvers.MODULES],
+            'approvers': rows,
         })

@@ -18,31 +18,29 @@ def worksphere_settings(request):
             'CURRENCY_SYMBOL': '₹',
         }
 
-    # Pending approvals count for managers/HR
-    if request.user.is_authenticated and (request.user.is_manager or request.user.is_hr_admin or request.user.is_super_admin):
+    # Pending approvals count for approvers/HR
+    user = request.user
+    ctx['pending_leave_count'] = 0
+    if user.is_authenticated:
         try:
             from apps.leave_management.models import LeaveApplication
-            from apps.employees.models import Employee
-
-            if request.user.is_hr_admin or request.user.is_super_admin:
-                from apps.workflow.approval_policy import hr_queue_filter
+            from apps.workflow import approvers
+            if user.is_hr_admin or user.is_super_admin or approvers.is_assigned_approver(user):
                 ctx['pending_leave_count'] = LeaveApplication.objects.filter(
-                    hr_queue_filter(request.user), status='pending').count()
-            else:
-                try:
-                    mgr_emp = request.user.employee_profile
-                    if mgr_emp:
-                        team_ids = Employee.objects.filter(reporting_manager=mgr_emp).values_list('id', flat=True)
-                        ctx['pending_leave_count'] = LeaveApplication.objects.filter(
-                            employee_id__in=team_ids, status='pending'
-                        ).count()
-                    else:
-                        ctx['pending_leave_count'] = 0
-                except Exception:
-                    ctx['pending_leave_count'] = 0
+                    approvers.pending_queue_q(user, 'leave', 'current_approval_level'), status='pending').count()
         except Exception:
             ctx['pending_leave_count'] = 0
-    else:
-        ctx['pending_leave_count'] = 0
 
     return ctx
+
+
+def records_nav(request):
+    """Sidebar links to every record type the signed-in admin may open."""
+    user = getattr(request, 'user', None)
+    if not (user and user.is_authenticated and getattr(user, 'is_admin_portal', False)):
+        return {}
+    try:
+        from apps.hr_admin.records import nav_for
+        return {'records_nav': nav_for(user)}
+    except Exception:
+        return {}

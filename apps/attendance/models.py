@@ -98,6 +98,8 @@ class Attendance(models.Model):
         ('rejected', 'Rejected'),
     ]
     approval_status = models.CharField(max_length=10, choices=APPROVAL_CHOICES, default='pending')
+    # Stage of the approval chain a pending record is waiting at (1 or 2).
+    approval_level = models.PositiveSmallIntegerField(default=1)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                      on_delete=models.SET_NULL, related_name='approved_attendance')
     approved_at = models.DateTimeField(null=True, blank=True)

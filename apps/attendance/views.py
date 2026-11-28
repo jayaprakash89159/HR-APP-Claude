@@ -175,6 +175,7 @@ class ClockInView(APIView):
         # Every fresh punch needs admin/manager approval before it
         # counts toward attendance reports.
         attendance.approval_status = 'pending'
+        attendance.approval_level = 1
         attendance.approved_by = None
         attendance.approved_at = None
 
@@ -309,6 +310,7 @@ class ClockOutView(APIView):
         # Clock-out is a fresh punch too — re-queue for approval so the
         # approver reviews the completed day (in + out + final hours).
         attendance.approval_status = 'pending'
+        attendance.approval_level = 1
         attendance.approved_by = None
         attendance.approved_at = None
         attendance.status = 'absent'
@@ -456,6 +458,33 @@ class BreakOutView(APIView):
         })
 
 
+def decide_attendance(attendance, user, decision, remarks=''):
+    """Record one approver's decision on a pending punch. An approval at a
+    non-final stage moves it to the next stage and leaves it pending."""
+    from apps.workflow import approvers
+    now = timezone.now()
+    attendance.approved_by = user
+    attendance.approved_at = now
+    attendance.approval_remarks = remarks
+    if decision == 'approved':
+        next_level, is_final = approvers.next_level_after_approval(
+            attendance.employee, 'attendance', attendance.approval_level)
+        if is_final:
+            attendance.approval_status = 'approved'
+            if attendance.clock_in and attendance.clock_out:
+                attendance.status = 'present'
+        else:
+            attendance.approval_level = next_level
+    else:
+        attendance.approval_status = 'rejected'
+        # A rejected punch should not silently read as a normal absence
+        # in reports - mark it explicitly so HR can see it was disputed.
+        attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
+            f"Rejected by {user.email} on {now.strftime('%Y-%m-%d %H:%M')}: {remarks}"
+    attendance.save(update_fields=['status', 'approval_status', 'approval_level', 'approved_by', 'approved_at',
+                                   'approval_remarks', 'admin_remarks'])
+
+
 class AttendanceViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     # Provide a default queryset and serializer for schema generation
@@ -578,22 +607,18 @@ class AttendanceViewSet(viewsets.ModelViewSet):
     def pending_approvals(self, request):
         """List punches awaiting approval — for managers/HR/admin."""
         user = request.user
-        if not (user.is_manager or user.is_reporting_manager or user.is_project_manager
-                or user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor')):
+        from apps.workflow import approvers
+        is_hr_viewer = user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor')
+        if not (is_hr_viewer or approvers.is_assigned_approver(user)):
             return Response({'error': 'Permission denied'}, status=403)
 
         qs = Attendance.objects.filter(approval_status='pending').select_related('employee', 'employee__department')
-
-        if not user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor'):
-            try:
-                manager_emp = user.employee_profile
-                team_ids = Employee.objects.filter(reporting_manager=manager_emp).values_list('id', flat=True)
-                qs = qs.filter(employee_id__in=team_ids)
-            except Exception:
-                return Response([])
+        if user.has_role('auditor'):
+            pass  # read-only view of every pending punch
+        elif is_hr_viewer:
+            qs = qs.filter(approvers.hr_queue_q(user, 'attendance', 'approval_level'))
         else:
-            from apps.workflow.approval_policy import hr_queue_filter
-            qs = qs.filter(hr_queue_filter(user))
+            qs = qs.filter(approvers.approver_queue_q(user, 'attendance', 'approval_level'))
 
         qs = qs.order_by('-date', '-clock_in')[:200]
         data = [{
@@ -622,11 +647,6 @@ class AttendanceViewSet(viewsets.ModelViewSet):
     def approve(self, request, pk=None):
         """Approve or reject a single attendance punch."""
         user = request.user
-        # Auditors can view pending approvals but never decide them.
-        if not (user.is_manager or user.is_reporting_manager or user.is_project_manager
-                or user.has_role('super_admin', 'hr_admin', 'hr_executive')):
-            return Response({'error': 'Permission denied'}, status=403)
-
         try:
             attendance = Attendance.objects.select_related('employee').get(id=pk)
         except Attendance.DoesNotExist:
@@ -634,31 +654,22 @@ class AttendanceViewSet(viewsets.ModelViewSet):
 
         if attendance.employee.user_id == user.id:
             return Response({'error': 'You cannot approve your own attendance'}, status=403)
+        if attendance.approval_status != 'pending':
+            return Response({'error': f'Attendance is already {attendance.approval_status}'}, status=409)
 
-        # Managers act on their own team; HR/admin only where the approval
-        # policy lets them (never for another manager's team in manager-only mode).
-        from apps.workflow.approval_policy import can_approve
-        if not can_approve(user, attendance.employee, hr_allowed=user.has_role('super_admin', 'hr_admin', 'hr_executive')):
-            return Response({'error': 'Only this employee\u2019s reporting manager can approve their attendance'}, status=403)
+        # Who may act comes from the employee's approval chain. Auditors never can.
+        from apps.workflow import approvers
+        stage, _ = approvers.stage_at(attendance.employee, 'attendance', attendance.approval_level)
+        if not approvers.can_act(user, attendance.employee, stage):
+            return Response({'error': approvers.deny_message(stage)}, status=403)
 
         decision = request.data.get('decision')
         if decision not in ('approved', 'rejected'):
             return Response({'error': "decision must be 'approved' or 'rejected'"}, status=400)
 
-        attendance.approval_status = decision
-        attendance.approved_by = user
-        attendance.approved_at = timezone.now()
-        attendance.approval_remarks = request.data.get('remarks', '')
-
-        if decision == 'approved' and attendance.clock_in and attendance.clock_out:
-            attendance.status = 'present'
-
-        if decision == 'rejected':
-            # A rejected punch should not silently read as a normal absence
-            # in reports — mark it explicitly so HR can see it was disputed.
-            attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
-                f"Rejected by {user.email} on {timezone.now().strftime('%Y-%m-%d %H:%M')}: {attendance.approval_remarks}"
-        attendance.save(update_fields=['status', 'approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
+        decide_attendance(attendance, user, decision, request.data.get('remarks', ''))
+        if attendance.approval_status == 'pending':
+            decision = 'approved at this stage'
 
         from apps.attendance.serializers import AttendanceSerializer
         return Response({

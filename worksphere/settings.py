@@ -85,6 +85,7 @@ TEMPLATES = [{
             'django.contrib.auth.context_processors.auth',
             'django.contrib.messages.context_processors.messages',
             'apps.dashboard.context_processors.worksphere_settings',
+            'apps.dashboard.context_processors.records_nav',
         ],
     },
 }]

@@ -24,6 +24,7 @@ urlpatterns = [
     path('shifts/',     include('apps.shifts.urls')),
     path('reports/',    include('apps.reports.urls')),
     path('hr/',         include('apps.dashboard.hr_urls')),
+    path('workflow/',   include('apps.workflow.urls')),
     path('manage/',     include(('apps.hr_admin.urls', 'hr_admin'), namespace='hr_admin')),
 
     # REST API v1

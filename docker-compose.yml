@@ -254,8 +254,8 @@ services:
     container_name: worksphere_nginx
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "8000:8000"
+      - "${WS_HTTP_PORT:-80}:80"
+      - "${WS_ALT_HTTP_PORT:-8000}:8000"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./mobile/build/web:/app/mobile-web:ro

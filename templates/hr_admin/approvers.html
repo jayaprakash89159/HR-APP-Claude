@@ -1,0 +1,412 @@
+{% extends "base/base.html" %}
+{% block title %}Approvers{% endblock %}
+{% block page_title %}Approvers{% endblock %}
+{% block page_subtitle %}Choose who approves leave, attendance and missed punches for each employee{% endblock %}
+
+{% block content %}
+<style>
+  .ap-card{background:#fff;border:1px solid #E5E7EB;border-radius:14px}
+  .ap-input{width:100%;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font-size:13px;background:#fff}
+  .ap-input:focus{outline:none;border-color:#2563EB;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .ap-input.bad{border-color:#DC2626}
+  .ap-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600;border:1px solid #D1D5DB;background:#fff;color:#374151;cursor:pointer}
+  .ap-btn:hover{background:#F9FAFB}
+  .ap-btn.primary{background:#2563EB;border-color:#2563EB;color:#fff}
+  .ap-btn.primary:hover{background:#1D4ED8}
+  .ap-btn:disabled{opacity:.5;cursor:not-allowed}
+  .ap-row{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #F3F4F6;cursor:pointer}
+  .ap-row:hover{background:#F9FAFB}
+  .ap-row.on{background:#EFF6FF}
+  .ap-badge{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap}
+  .ap-stat{cursor:pointer;transition:box-shadow .15s}
+  .ap-stat.on{box-shadow:0 0 0 2px #2563EB}
+</style>
+
+<div class="space-y-4">
+  <!-- Coverage summary (click to filter) -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="stats"></div>
+
+  <div class="flex flex-col lg:flex-row gap-4 items-start">
+    <!-- Employee list -->
+    <div class="ap-card w-full lg:w-[380px] shrink-0 overflow-hidden">
+      <div class="p-3 space-y-2 border-b border-gray-100">
+        <input id="q" class="ap-input" placeholder="Search name, code or designation…" autocomplete="off">
+        <div class="flex gap-2">
+          <select id="dept" class="ap-input">
+            <option value="">All departments</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-gray-500">
+          <input type="checkbox" id="selAll"> Select all shown (<span id="shownCount">0</span>)
+        </label>
+      </div>
+      <div id="emps" style="max-height:62vh;overflow:auto">
+        <div class="py-10 text-center text-gray-400 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</div>
+      </div>
+    </div>
+
+    <!-- Editor -->
+    <div class="flex-1 w-full min-w-0 space-y-4">
+      <div class="flex flex-wrap gap-2 justify-end">
+        <button class="ap-btn" onclick="openReplace()"><i class="fas fa-right-left"></i> Replace an approver</button>
+        <a class="ap-btn" href="{% url 'hr_admin:approvers_export' %}"><i class="fas fa-file-csv"></i> Export CSV</a>
+      </div>
+      <div id="editor" class="ap-card p-5"></div>
+      <div class="ap-card p-4 text-xs text-gray-500 leading-relaxed">
+        <p class="font-semibold text-gray-700 mb-1"><i class="fas fa-circle-info text-blue-500"></i> How approvals are routed</p>
+        <p>Requests go to <b>Stage 1</b>, then <b>Stage 2</b> (if set). The last stage is final. <b>HR Team</b> means any HR user can act at that stage.</p>
+        <p>Employees with nothing set use the <b>default</b>: their reporting manager{% if leave_levels == 2 %}, then HR for leave{% endif %}. Without a reporting manager, requests go to HR.</p>
+        <p>If a named approver leaves or loses their login, HR covers that stage automatically.
+          {% if manager_only %}HR cannot override a named approver (manager-only policy is on).{% else %}HR can also act on any request as an override.{% endif %}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Approver options shared by every picker -->
+<datalist id="people"></datalist>
+
+<!-- Replace approver dialog -->
+<div id="replaceDlg" class="fixed inset-0 bg-black/40 z-50 hidden items-center justify-center p-4">
+  <div class="ap-card w-full max-w-md p-5 space-y-3">
+    <h3 class="font-bold text-gray-800">Replace an approver</h3>
+    <p class="text-xs text-gray-500">Use this when someone leaves or changes role. Everyone they approve for will go to the new person instead.</p>
+    <div><label class="text-xs font-semibold text-gray-600">Current approver</label>
+      <input id="rFrom" class="ap-input" list="people" placeholder="Type a name…" oninput="replacePreview()"></div>
+    <div><label class="text-xs font-semibold text-gray-600">New approver</label>
+      <input id="rTo" class="ap-input" list="people" placeholder="Type a name…"></div>
+    <label class="flex items-start gap-2 text-xs text-gray-600"><input type="checkbox" id="rReportees" checked class="mt-0.5">
+      <span>Also cover people who report to them and use the default chain</span></label>
+    <p id="rPreview" class="text-xs text-blue-700"></p>
+    <div class="flex justify-end gap-2 pt-1">
+      <button class="ap-btn" onclick="closeReplace()">Cancel</button>
+      <button class="ap-btn primary" id="rGo" onclick="doReplace()">Replace</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-lg text-sm font-medium shadow-lg"></div>
+
+<script>
+const MODULES = {{ modules_json|safe }};
+const URLS = {data: "{% url 'hr_admin:approvers_data' %}", save: "{% url 'hr_admin:approvers_save' %}",
+              replace: "{% url 'hr_admin:approvers_replace' %}"};
+const HR = 'hr', HR_LABEL = 'HR Team';
+const csrf = document.cookie.split(';').map(c => c.trim()).find(c => c.startsWith('csrftoken='))?.split('=')[1] || '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let emps = [], byId = {}, selected = new Set(), filter = 'all', draft = null;
+let labelToId = {}, idToLabel = {};
+
+// ── Data ───────────────────────────────────────────────────────────────
+async function load(keepSelection) {
+  const r = await fetch(URLS.data, {credentials: 'include'});
+  const d = await r.json();
+  setEmployees(d.employees);
+  if (!keepSelection) selected = new Set();
+  renderAll();
+}
+function setEmployees(list) {
+  emps = list; byId = {}; labelToId = {[HR_LABEL]: HR}; idToLabel = {[HR]: HR_LABEL};
+  const opts = [`<option value="${HR_LABEL}">Any HR user</option>`];
+  for (const e of emps) {
+    byId[e.id] = e;
+    const label = `${e.name} (${e.code})`;
+    idToLabel[e.id] = label;
+    if (e.has_login) { labelToId[label] = e.id; opts.push(`<option value="${esc(label)}">${esc(e.designation)}</option>`); }
+  }
+  document.getElementById('people').innerHTML = opts.join('');
+}
+function mergeEmployees(list) {
+  for (const e of list) { const i = emps.findIndex(x => x.id === e.id); if (i >= 0) emps[i] = e; }
+  setEmployees(emps);
+}
+
+const isCustom = e => MODULES.some(m => e.chains[m.key].custom);
+const chainText = (e, mod) => e.chains[mod].stages.map(s => s.approver_name.split(' ').slice(0, 2).join(' ')).join(' → ');
+
+// ── Summary + list ─────────────────────────────────────────────────────
+function renderStats() {
+  const custom = emps.filter(isCustom).length, issues = emps.filter(e => e.issues.length).length;
+  const cards = [
+    ['all', 'Employees', emps.length, 'fa-users', 'text-gray-700'],
+    ['custom', 'Custom approvers', custom, 'fa-user-pen', 'text-blue-600'],
+    ['default', 'Using default', emps.length - custom, 'fa-sitemap', 'text-gray-500'],
+    ['issues', 'Needs attention', issues, 'fa-triangle-exclamation', issues ? 'text-amber-600' : 'text-green-600'],
+  ];
+  document.getElementById('stats').innerHTML = cards.map(([k, label, n, icon, color]) => `
+    <div class="ap-card ap-stat p-4 ${filter === k ? 'on' : ''}" onclick="setFilter('${k}')">
+      <div class="flex items-center justify-between"><p class="text-xs text-gray-500 font-medium">${label}</p><i class="fas ${icon} ${color}"></i></div>
+      <p class="text-2xl font-bold ${color} mt-1">${n}</p></div>`).join('');
+}
+function setFilter(k) { filter = k; renderStats(); renderList(); }
+
+function visible() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const dept = document.getElementById('dept').value;
+  return emps.filter(e =>
+    (!q || `${e.name} ${e.code} ${e.designation}`.toLowerCase().includes(q)) &&
+    (!dept || e.department_id === dept) &&
+    (filter === 'all' || (filter === 'custom' && isCustom(e)) || (filter === 'default' && !isCustom(e)) ||
+     (filter === 'issues' && e.issues.length)));
+}
+function renderList() {
+  const list = visible();
+  document.getElementById('shownCount').textContent = list.length;
+  document.getElementById('selAll').checked = list.length > 0 && list.every(e => selected.has(e.id));
+  document.getElementById('emps').innerHTML = list.length ? list.slice(0, 500).map(e => `
+    <div class="ap-row ${selected.has(e.id) ? 'on' : ''}" onclick="pick('${e.id}', event)">
+      <input type="checkbox" ${selected.has(e.id) ? 'checked' : ''} onclick="toggle('${e.id}', event)">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <p class="text-sm font-semibold text-gray-800 truncate">${esc(e.name)}</p>
+          ${e.issues.length ? `<i class="fas fa-triangle-exclamation text-amber-500 text-xs" title="${esc(e.issues.join('\n'))}"></i>` : ''}
+        </div>
+        <p class="text-xs text-gray-400 truncate">${esc(e.code)} · ${esc(e.designation || e.department)}</p>
+        <p class="text-xs text-gray-500 truncate mt-0.5"><i class="fas fa-calendar-days text-gray-300"></i> ${esc(chainText(e, 'leave'))}</p>
+      </div>
+      <span class="ap-badge ${isCustom(e) ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500'}">${isCustom(e) ? 'Custom' : 'Default'}</span>
+    </div>`).join('') : '<p class="py-10 text-center text-sm text-gray-400">No employees match.</p>';
+}
+
+function pick(id, ev) {  // click a row: select only this person (ctrl/cmd adds)
+  if (ev.ctrlKey || ev.metaKey) return toggle(id, ev);
+  selected = new Set([id]); renderList(); startDraft();
+}
+function toggle(id, ev) {
+  ev.stopPropagation();
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  renderList(); startDraft();
+}
+document.getElementById('selAll').onchange = ev => {
+  for (const e of visible()) ev.target.checked ? selected.add(e.id) : selected.delete(e.id);
+  renderList(); startDraft();
+};
+document.getElementById('q').oninput = renderList;
+document.getElementById('dept').onchange = renderList;
+
+// ── Editor ─────────────────────────────────────────────────────────────
+// draft.rows[module] = {s1: id|'hr'|'', s2: id|'hr'|'', reset: bool, dirty: bool}
+function startDraft() {
+  const ids = [...selected];
+  if (ids.length === 1) {
+    const e = byId[ids[0]], rows = {};
+    for (const m of MODULES) {
+      const st = e.chains[m.key].stages;
+      rows[m.key] = {s1: st[0] ? (st[0].approver_id || HR) : '', s2: st[1] ? (st[1].approver_id || HR) : '',
+                     custom: e.chains[m.key].custom, reset: false, dirty: false};
+    }
+    draft = {mode: 'single', rows};
+  } else if (ids.length > 1) {
+    draft = {mode: 'bulk', s1: '', s2: '', modules: new Set(MODULES.map(m => m.key))};
+  } else draft = null;
+  renderEditor();
+}
+
+function picker(id, value, onchange, placeholder) {
+  const label = value ? (idToLabel[value] || '') : '';
+  return `<input id="${id}" class="ap-input" list="people" value="${esc(label)}" placeholder="${placeholder}"
+            onchange="${onchange}" onfocus="this.select()" autocomplete="off">`;
+}
+function readPicker(el) {  // returns id | 'hr' | '' | null (invalid)
+  const v = el.value.trim();
+  if (!v) return '';
+  const id = labelToId[v];
+  el.classList.toggle('bad', !id);
+  return id || null;
+}
+
+function renderEditor() {
+  const box = document.getElementById('editor');
+  if (!draft) {
+    box.innerHTML = `<div class="py-12 text-center text-gray-400">
+      <i class="fas fa-hand-pointer text-3xl text-gray-200 mb-3"></i>
+      <p class="text-sm">Pick an employee on the left to see and change their approvers.</p>
+      <p class="text-xs mt-1">Tick several to set the same approvers for all of them at once.</p></div>`;
+    return;
+  }
+  if (draft.mode === 'bulk') return renderBulk(box);
+  const e = byId[[...selected][0]], dirty = MODULES.some(m => draft.rows[m.key].dirty);
+  box.innerHTML = `
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-lg font-bold text-gray-800">${esc(e.name)} <span class="text-sm font-normal text-gray-400">${esc(e.code)}</span></h2>
+        <p class="text-xs text-gray-500">${esc(e.designation)} · ${esc(e.department)} · Reports to <b>${esc(e.manager_name || 'nobody')}</b></p>
+        ${e.has_login ? '' : '<p class="text-xs text-amber-600 mt-1">No login yet — they cannot raise requests until a user account is created.</p>'}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button class="ap-btn" onclick="useHierarchy()" ${e.manager_id ? '' : 'disabled title="No reporting manager"'}><i class="fas fa-sitemap"></i> Use hierarchy</button>
+        <button class="ap-btn" onclick="sameForAll()"><i class="fas fa-clone"></i> Same for all modules</button>
+        <div style="width:190px"><input id="copySrc" class="ap-input" list="people" placeholder="Copy from employee…" onchange="copyFrom()" autocomplete="off"></div>
+      </div>
+    </div>
+    ${e.issues.map(i => `<p class="text-xs bg-amber-50 text-amber-800 rounded-lg px-3 py-2 mb-2"><i class="fas fa-triangle-exclamation"></i> ${esc(i)}</p>`).join('')}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm" style="min-width:560px">
+        <thead><tr class="text-left text-xs text-gray-500 border-b">
+          <th class="py-2 pr-3 font-semibold">Module</th>
+          <th class="py-2 pr-3 font-semibold">Stage 1 approver</th>
+          <th class="py-2 pr-3 font-semibold">Stage 2 approver <span class="font-normal text-gray-400">(optional)</span></th>
+          <th class="py-2 font-semibold"></th></tr></thead>
+        <tbody>${MODULES.map(m => {
+          const r = draft.rows[m.key];
+          const tag = r.reset ? '<span class="ap-badge bg-gray-100 text-gray-500">Default (on save)</span>'
+            : r.dirty ? '<span class="ap-badge bg-amber-50 text-amber-700">Changed</span>'
+            : r.custom ? '<span class="ap-badge bg-blue-50 text-blue-700">Custom</span>'
+            : '<span class="ap-badge bg-gray-100 text-gray-500">Default</span>';
+          return `<tr class="border-b border-gray-50 align-top">
+            <td class="py-3 pr-3"><p class="font-semibold text-gray-700">${esc(m.label)}</p><div class="mt-1">${tag}</div></td>
+            <td class="py-3 pr-3">${picker(`s1-${m.key}`, r.s1, `cell('${m.key}')`, 'Choose approver…')}</td>
+            <td class="py-3 pr-3">${picker(`s2-${m.key}`, r.s2, `cell('${m.key}')`, 'None — stage 1 is final')}</td>
+            <td class="py-3 text-right">${r.custom || r.dirty ? `<button class="text-xs text-gray-400 hover:text-red-600" title="Go back to the default chain" onclick="resetRow('${m.key}')"><i class="fas fa-rotate-left"></i></button>` : ''}</td>
+          </tr>`;}).join('')}</tbody>
+      </table>
+    </div>
+    <div class="flex items-center justify-end gap-2 mt-4">
+      <span class="text-xs text-gray-400 mr-auto">${dirty ? 'Unsaved changes' : 'Tip: type a name in a box to search.'}</span>
+      <button class="ap-btn" onclick="startDraft()" ${dirty ? '' : 'disabled'}>Discard</button>
+      <button class="ap-btn primary" onclick="saveSingle()" ${dirty ? '' : 'disabled'}><i class="fas fa-check"></i> Save</button>
+    </div>`;
+}
+
+function cell(mod) {
+  const r = draft.rows[mod];
+  const s1 = readPicker(document.getElementById(`s1-${mod}`)), s2 = readPicker(document.getElementById(`s2-${mod}`));
+  if (s1 === null || s2 === null) return toast('Pick a name from the list (or "HR Team").', true);
+  Object.assign(r, {s1, s2, dirty: true, reset: false});
+  renderEditor();
+}
+function resetRow(mod) { Object.assign(draft.rows[mod], {reset: true, dirty: true}); renderEditor(); }
+function useHierarchy() {
+  // Stage 1: reporting manager. Stage 2: the manager's manager (leave falls
+  // back to HR when there is none; other modules then stop at stage 1).
+  const e = byId[[...selected][0]];
+  const up = e.manager_manager_id && byId[e.manager_manager_id]?.has_login && e.manager_manager_id !== e.id ? e.manager_manager_id : '';
+  for (const m of MODULES) {
+    Object.assign(draft.rows[m.key], {s1: e.manager_id, s2: up || (m.key === 'leave' ? HR : ''), dirty: true, reset: false});
+  }
+  renderEditor(); toast('Filled from the reporting line — review and Save.');
+}
+function sameForAll() {
+  const src = draft.rows[MODULES[0].key];
+  for (const m of MODULES.slice(1)) Object.assign(draft.rows[m.key], {s1: src.s1, s2: src.s2, reset: src.reset, dirty: true});
+  renderEditor(); toast(`Copied ${MODULES[0].label} approvers to every module.`);
+}
+function copyFrom() {
+  const el = document.getElementById('copySrc');
+  const src = byId[labelToId[el.value.trim()]];
+  if (!src) return toast('Pick an employee from the list.', true);
+  for (const m of MODULES) {
+    const st = src.chains[m.key].stages;
+    Object.assign(draft.rows[m.key], {s1: st[0]?.approver_id || HR, s2: st[1] ? (st[1].approver_id || HR) : '', dirty: true, reset: false});
+  }
+  renderEditor(); toast(`Copied from ${src.name} — review and Save.`);
+}
+
+async function post(url, body) {
+  const r = await fetch(url, {method: 'POST', credentials: 'include',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Could not save');
+  return d;
+}
+
+async function saveSingle() {
+  const id = [...selected][0];
+  // Group changed modules that share the same chain into one request each.
+  const groups = {};
+  for (const m of MODULES) {
+    const r = draft.rows[m.key];
+    if (!r.dirty) continue;
+    if (!r.reset && !r.s1) return toast(`${m.label}: choose a stage 1 approver, or reset it to default.`, true);
+    const key = r.reset ? 'reset' : `${r.s1}|${r.s2}`;
+    (groups[key] ||= {r, modules: []}).modules.push(m.key);
+  }
+  try {
+    for (const [key, g] of Object.entries(groups)) {
+      const body = {employee_ids: [id], modules: g.modules};
+      if (key === 'reset') body.reset = true; else body.stages = [g.r.s1, g.r.s2];
+      const d = await post(URLS.save, body);
+      mergeEmployees(d.employees);
+    }
+    toast('Approvers saved.'); renderStats(); renderList(); startDraft();
+  } catch (err) { toast(err.message, true); }
+}
+
+function renderBulk(box) {
+  const n = selected.size;
+  box.innerHTML = `
+    <h2 class="text-lg font-bold text-gray-800">Set approvers for ${n} employees</h2>
+    <p class="text-xs text-gray-500 mb-4">${esc([...selected].slice(0, 6).map(i => byId[i].name).join(', '))}${n > 6 ? ` and ${n - 6} more` : ''}</p>
+    <div class="grid sm:grid-cols-2 gap-3 mb-4">
+      <div><label class="text-xs font-semibold text-gray-600">Stage 1 approver</label>${picker('b1', draft.s1, 'bulkCell()', 'Choose approver…')}</div>
+      <div><label class="text-xs font-semibold text-gray-600">Stage 2 approver <span class="font-normal text-gray-400">(optional)</span></label>${picker('b2', draft.s2, 'bulkCell()', 'None — stage 1 is final')}</div>
+    </div>
+    <p class="text-xs font-semibold text-gray-600 mb-2">Apply to</p>
+    <div class="flex flex-wrap gap-3 mb-5">${MODULES.map(m => `
+      <label class="flex items-center gap-2 text-sm px-3 py-2 border rounded-lg cursor-pointer ${draft.modules.has(m.key) ? 'border-blue-300 bg-blue-50' : ''}">
+        <input type="checkbox" ${draft.modules.has(m.key) ? 'checked' : ''} onchange="bulkMod('${m.key}', this.checked)"> ${esc(m.label)}</label>`).join('')}
+    </div>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <button class="ap-btn mr-auto" onclick="saveBulk(true)"><i class="fas fa-rotate-left"></i> Reset to default (reporting manager)</button>
+      <button class="ap-btn" onclick="selected=new Set();renderList();startDraft()">Clear selection</button>
+      <button class="ap-btn primary" onclick="saveBulk(false)"><i class="fas fa-check"></i> Apply to ${n} employees</button>
+    </div>`;
+}
+function bulkCell() {
+  const s1 = readPicker(document.getElementById('b1')), s2 = readPicker(document.getElementById('b2'));
+  if (s1 === null || s2 === null) return toast('Pick a name from the list (or "HR Team").', true);
+  draft.s1 = s1; draft.s2 = s2;
+}
+function bulkMod(k, on) { on ? draft.modules.add(k) : draft.modules.delete(k); renderEditor(); }
+async function saveBulk(reset) {
+  if (!draft.modules.size) return toast('Tick at least one module.', true);
+  if (!reset && !draft.s1) return toast('Choose a stage 1 approver.', true);
+  const verb = reset ? 'reset to the default chain' : 'get these approvers';
+  if (!confirm(`${selected.size} employees will ${verb} for ${[...draft.modules].length} module(s). Continue?`)) return;
+  try {
+    const body = {employee_ids: [...selected], modules: [...draft.modules]};
+    if (reset) body.reset = true; else body.stages = [draft.s1, draft.s2];
+    const d = await post(URLS.save, body);
+    mergeEmployees(d.employees);
+    toast(`Updated ${d.updated} employees.`); renderStats(); renderList();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ── Replace approver ───────────────────────────────────────────────────
+function openReplace() { const d = document.getElementById('replaceDlg'); d.classList.remove('hidden'); d.classList.add('flex'); replacePreview(); }
+function closeReplace() { const d = document.getElementById('replaceDlg'); d.classList.add('hidden'); d.classList.remove('flex'); }
+function replacePreview() {
+  const from = labelToId[document.getElementById('rFrom').value.trim()];
+  const p = document.getElementById('rPreview');
+  if (!from || from === HR) { p.textContent = ''; return; }
+  const n = emps.filter(e => MODULES.some(m => e.chains[m.key].stages.some(s => s.approver_id === from))).length;
+  p.textContent = `${idToLabel[from]} currently approves for ${n} employee${n === 1 ? '' : 's'}.`;
+}
+async function doReplace() {
+  const from = labelToId[document.getElementById('rFrom').value.trim()];
+  const to = labelToId[document.getElementById('rTo').value.trim()];
+  if (!from || !to || from === HR || to === HR) return toast('Pick two people from the list.', true);
+  try {
+    const d = await post(URLS.replace, {from_id: from, to_id: to, include_reportees: document.getElementById('rReportees').checked});
+    closeReplace(); toast(`Updated approvers for ${d.updated} employees.`);
+    await load(true); startDraft();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ── Misc ───────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, bad) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg text-sm font-medium shadow-lg ${bad ? 'bg-red-600 text-white' : 'bg-gray-900 text-white'}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+function renderAll() { renderStats(); renderList(); renderEditor(); }
+window.addEventListener('beforeunload', ev => {
+  if (draft?.mode === 'single' && MODULES.some(m => draft.rows[m.key].dirty)) { ev.preventDefault(); ev.returnValue = ''; }
+});
+load();
+</script>
+{% endblock %}

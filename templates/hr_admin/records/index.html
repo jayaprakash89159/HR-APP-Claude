@@ -1,0 +1,47 @@
+{% extends "base/base.html" %}
+{% block title %}All Records{% endblock %}
+{% block page_title %}All Records{% endblock %}
+{% block page_subtitle %}Everything in the system, by module — the same data as Django admin{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+  <div class="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap items-center gap-3">
+    <label for="recSearch" class="sr-only">Find a record type</label>
+    <input id="recSearch" class="ws-input" style="max-width:360px" placeholder="Find a record type, e.g. bank, shift, loan…" autocomplete="off">
+    <span class="text-xs text-gray-500" id="recCount"></span>
+  </div>
+
+  {% for g in groups %}
+  <section class="rec-group">
+    <h2 class="text-sm font-bold text-gray-700 uppercase tracking-wide mb-2">{{ g.section.title }}</h2>
+    <div class="grid gap-3" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr));">
+      {% for it in g.items %}
+      <a href="{{ it.url }}" class="rec-card bg-white border border-gray-200 rounded-xl p-4 flex items-center gap-3 hover:bg-gray-50" data-name="{{ it.entry.title|lower }} {{ g.section.title|lower }}">
+        <span class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><i class="fas {{ it.entry.icon }}"></i></span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-semibold text-gray-900 truncate">{{ it.entry.title }}</span>
+          <span class="block text-xs text-gray-500">{{ it.count }} record{{ it.count|pluralize }}{% if not it.perms.change %} · view only{% endif %}</span>
+        </span>
+        <i class="fas fa-chevron-right text-gray-300 text-xs"></i>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+<script>
+(function(){
+  const input=document.getElementById('recSearch'), count=document.getElementById('recCount');
+  function run(){
+    const q=input.value.trim().toLowerCase(); let n=0;
+    document.querySelectorAll('.rec-group').forEach(g=>{
+      let any=false;
+      g.querySelectorAll('.rec-card').forEach(c=>{const hit=!q||c.dataset.name.includes(q);c.hidden=!hit;if(hit){any=true;n++;}});
+      g.hidden=!any;
+    });
+    count.textContent=n+' record type'+(n===1?'':'s');
+  }
+  input.addEventListener('input',run); run();
+})();
+</script>
+{% endblock %}

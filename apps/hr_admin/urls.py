@@ -1,11 +1,22 @@
 from django.urls import path
 from apps.dashboard import hr_views
-from . import views
+from . import approvers_views, records_views, views
 
 app_name = 'hr_admin'
 
 urlpatterns = [
     path('',                                views.admin_dashboard,            name='admin_dashboard'),
+    path('records/',                        records_views.index,               name='records_index'),
+    path('records/<str:app_label>/<str:model_name>/',             records_views.list_view,   name='records_list'),
+    path('records/<str:app_label>/<str:model_name>/add/',         records_views.add_view,    name='records_add'),
+    path('records/<str:app_label>/<str:model_name>/export/',      records_views.export_view, name='records_export'),
+    path('records/<str:app_label>/<str:model_name>/<str:pk>/',    records_views.edit_view,   name='records_edit'),
+    path('records/<str:app_label>/<str:model_name>/<str:pk>/delete/', records_views.delete_view, name='records_delete'),
+    path('approvers/',                      approvers_views.approvers_page,    name='approvers'),
+    path('approvers/data/',                 approvers_views.approvers_data,    name='approvers_data'),
+    path('approvers/save/',                 approvers_views.approvers_save,    name='approvers_save'),
+    path('approvers/replace/',              approvers_views.approvers_replace, name='approvers_replace'),
+    path('approvers/export/',               approvers_views.approvers_export,  name='approvers_export'),
     path('approval-flow/',                  views.approval_flow_dashboard,    name='approval_flow_dashboard'),
     path('employee-lifecycle/',             views.employee_lifecycle,         name='employee_lifecycle'),
 

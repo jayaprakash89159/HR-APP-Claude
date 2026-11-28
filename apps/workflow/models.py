@@ -284,3 +284,41 @@ class ApprovalAction(models.Model):
     class Meta:
         db_table = 'workflow_approval_actions'
         ordering = ['-created_at']
+
+
+class EmployeeApprover(models.Model):
+    """One stage of an employee's approval chain for one module.
+
+    When an employee has any row for a module, those rows ARE the chain for that
+    module (stage 1, then stage 2). With no rows the default applies: the
+    reporting manager, then HR (see apps.workflow.approvers).
+
+    approver = NULL means "HR team": any HR/admin user may act at that stage.
+    """
+    MODULE_CHOICES = [
+        ('leave', 'Leave Application'),
+        ('attendance', 'Attendance'),
+        ('swipe_request', 'Missed Punch (Swipe)'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='approver_chain')
+    module = models.CharField(max_length=30, choices=MODULE_CHOICES)
+    stage = models.PositiveSmallIntegerField()
+    approver = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name='approves_for')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'workflow_employee_approvers'
+        ordering = ['employee', 'module', 'stage']
+        constraints = [
+            models.UniqueConstraint(fields=['employee', 'module', 'stage'], name='uniq_employee_module_stage'),
+        ]
+        indexes = [models.Index(fields=['approver', 'module', 'stage'])]
+
+    def __str__(self):
+        who = self.approver.get_full_name() if self.approver else 'HR team'
+        return f'{self.employee} - {self.module} stage {self.stage}: {who}'
