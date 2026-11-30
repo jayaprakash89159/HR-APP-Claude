@@ -1,0 +1,26 @@
+{% extends "base/base.html" %}
+{% block title %}Self Service{% endblock %}
+{% block page_title %}Self Service{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <div class="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap items-center gap-3">
+    <label for="ssSearch" class="sr-only">Search self service</label>
+    <input id="ssSearch" class="ws-input" style="max-width:380px" placeholder="Search… e.g. bank, nominee, form 16" autocomplete="off">
+  </div>
+  <div class="grid gap-4" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));">
+    {% for g in menu.groups %}
+    <section class="ss-group bg-white border border-gray-200 rounded-xl p-5">
+      <h2 class="flex items-center gap-3 text-base font-semibold text-blue-600 mb-3"><span class="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center"><i class="fas {{ g.icon }}"></i></span>{{ g.title }}</h2>
+      <ul class="space-y-1.5">
+        {% for l in g.links %}<li class="ss-link" data-name="{{ l.label|lower }} {{ g.title|lower }}"><a href="{{ l.url }}" class="text-sm text-gray-700 hover:text-blue-600 hover:underline">{{ l.label }}</a></li>{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+<script>
+(function(){const i=document.getElementById('ssSearch');i.addEventListener('input',()=>{const q=i.value.trim().toLowerCase();
+document.querySelectorAll('.ss-group').forEach(g=>{let any=false;g.querySelectorAll('.ss-link').forEach(l=>{const h=!q||l.dataset.name.includes(q);l.hidden=!h;if(h)any=true;});g.hidden=!any;});});})();
+</script>
+{% endblock %}

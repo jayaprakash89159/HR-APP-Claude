@@ -1,0 +1,19 @@
+{% extends "base/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}Pending requests can be cancelled here{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-4"><a href="/leave/" class="text-blue-600 hover:underline">{{ section_label|default:"Leave" }}</a><span>/</span><span class="text-gray-700 font-semibold">{{ title }}</span></div>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" style="max-width:900px;">
+  <div class="px-5 py-4 border-b border-gray-100 flex justify-between items-center"><h2 class="font-semibold text-gray-900">My requests</h2><a href="{{ apply_url }}" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-plus mr-1"></i>Apply</a></div>
+  <ul class="divide-y divide-gray-100 text-sm">
+    {% for i in items %}<li class="px-5 py-3 flex justify-between items-start gap-3"><span class="text-gray-800">{{ i.detail }}<span class="block text-xs text-gray-500">Raised {{ i.when|date:"d M Y" }}</span></span>
+      <span class="flex items-center gap-2">
+        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold capitalize {% if i.status == 'approved' %}bg-green-100 text-green-700{% elif i.status == 'rejected' %}bg-red-100 text-red-700{% elif i.status == 'pending' %}bg-yellow-100 text-yellow-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ i.status }}</span>
+        {% if i.cancel %}<form method="post" onsubmit="return confirm('Cancel this request?')">{% csrf_token %}<input type="hidden" name="cancel" value="{{ i.cancel }}"><button class="text-xs font-semibold text-red-600 hover:underline">Cancel</button></form>{% endif %}
+      </span></li>
+    {% empty %}<li class="px-5 py-10 text-center text-gray-400">No requests yet.</li>{% endfor %}
+  </ul>
+  <p class="px-5 py-3 text-xs text-gray-500 bg-gray-50">Approved requests can only be changed by HR.</p>
+</div>
+{% endblock %}

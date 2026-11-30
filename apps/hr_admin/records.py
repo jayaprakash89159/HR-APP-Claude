@@ -87,6 +87,7 @@ SECTIONS = [
         Entry('employees.EmployeeMovement', 'Promotions and Transfers', 'fa-arrow-trend-up'),
         Entry('employees.EmployeeExit', 'Exits', 'fa-door-open'),
         Entry('employees.EmployeeFinalSettlement', 'Final Settlements', 'fa-file-invoice-dollar'),
+        Entry('employees.SelfServiceRequest', 'Employee Requests (confirmation etc.)', 'fa-inbox'),
     ]),
     Section('attendance', 'Attendance', 'Attendance', ADMIN_VIEW, HR, [
         Entry('attendance.Attendance', 'Attendance Records', 'fa-table-list', note=WORKFLOW_NOTE),
@@ -95,6 +96,7 @@ SECTIONS = [
         Entry('attendance.ShortTimeOff', 'Short Time Off', 'fa-hourglass-half'),
         Entry('workflow.SwipeRequest', 'Missed Punch Requests', 'fa-fingerprint', note=WORKFLOW_NOTE),
         Entry('attendance.SwipeLog', 'Swipe Logs (device)', 'fa-wave-square'),
+        Entry('attendance.OvertimeRequest', 'Overtime Requests', 'fa-business-time'),
     ]),
     Section('shifts', 'Shifts', 'Shifts', ADMIN_VIEW, HR, [
         Entry('shifts.Shift', 'Shifts', 'fa-business-time'),
@@ -106,6 +108,10 @@ SECTIONS = [
         Entry('leave_management.LeaveBalance', 'Leave Balances', 'fa-scale-unbalanced'),
         Entry('leave_management.LeaveCancellation', 'Leave Cancellations', 'fa-ban'),
         Entry('leave_management.HolidayCalendar', 'Holiday Calendar', 'fa-umbrella-beach'),
+        Entry('leave_management.LeavePlan', 'Leave Plans', 'fa-calendar-plus'),
+        Entry('leave_management.CompOffRequest', 'Comp Off Requests', 'fa-right-left'),
+        Entry('leave_management.LeaveEncashmentRequest', 'Leave Encashment Requests', 'fa-money-bill-transfer'),
+        Entry('leave_management.LeaveAdjustmentRequest', 'Leave Adjustment Requests', 'fa-scale-balanced'),
         Entry('leave_management.LeaveType', 'Leave Types', 'fa-list-check', sidebar=False),
     ]),
     Section('payroll', 'Payroll', 'Payroll', ADMIN_VIEW, PAYROLL, [

@@ -1,0 +1,23 @@
+{% extends "base/base.html" %}
+{% block title %}Company Org Chart{% endblock %}
+{% block page_title %}Organisation Chart{% endblock %}
+{% block page_subtitle %}Company view · {{ count }} active employees{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb="Organisation Chart" %}
+<div class="flex flex-wrap items-center gap-2 mb-4 text-sm">
+  <a href="/me/org-chart/" class="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-700">My reporting line</a>
+  <a href="/me/org-chart/?view=company" class="px-3 py-1.5 rounded-full bg-blue-600 text-white">Company view</a>
+  <label for="ocSearch" class="sr-only">Find a person</label>
+  <input id="ocSearch" class="ws-input" style="max-width:300px;margin-left:auto" placeholder="Find a person, role or department…" autocomplete="off">
+</div>
+<div class="bg-white border border-gray-200 rounded-xl p-5" style="overflow-x:auto;">
+  <ul>{% for n in tree %}{% include "self_service/_org_node.html" %}{% endfor %}</ul>
+</div>
+<script>
+(function(){const i=document.getElementById('ocSearch');i.addEventListener('input',()=>{const q=i.value.trim().toLowerCase();
+  document.querySelectorAll('.oc-node').forEach(n=>{n.hidden=false;});
+  if(!q)return;
+  document.querySelectorAll('.oc-node').forEach(n=>{const hit=[...n.querySelectorAll('.oc-node')].concat([n]).some(x=>x.dataset.name.includes(q));n.hidden=!hit;
+    if(hit)n.querySelectorAll(':scope > details').forEach(d=>d.open=true);});});})();
+</script>
+{% endblock %}

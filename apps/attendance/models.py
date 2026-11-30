@@ -257,3 +257,21 @@ class SwipeLog(models.Model):
         indexes = [
             models.Index(fields=['employee', 'swipe_time']),
         ]
+
+
+
+from apps.employees.models import ReviewedRequest  # noqa: E402
+
+
+class OvertimeRequest(ReviewedRequest):
+    """Overtime claim; on approval the minutes go onto that day's attendance, which payroll pays."""
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='overtime_requests')
+    date = models.DateField()
+    minutes = models.PositiveIntegerField()
+    reason = models.TextField()
+
+    class Meta(ReviewedRequest.Meta):
+        db_table = 'hr_overtime_requests'
+
+    def __str__(self):
+        return f'{self.employee} OT {self.minutes} min on {self.date} ({self.status})'

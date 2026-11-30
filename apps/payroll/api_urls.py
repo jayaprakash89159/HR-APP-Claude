@@ -48,4 +48,6 @@ urlpatterns = [
     path('manage/periods/', period_views.PayrollPeriodListCreateView.as_view(), name='manage_payroll_periods'),
     path('manage/periods/<uuid:pk>/', period_views.PayrollPeriodDetailView.as_view(), name='manage_payroll_period'),
     path('manage/periods/<uuid:pk>/transition/', period_views.PayrollPeriodTransitionView.as_view(), name='manage_payroll_period_transition'),
+    path('manage/periods/<uuid:pk>/payslips/', period_views.PayrollPeriodPayslipsView.as_view(), name='manage_payroll_period_payslips'),
+    path('manage/payslips/', period_views.PayrollAllPayslipsView.as_view(), name='manage_all_payslips'),
 ]

@@ -86,6 +86,7 @@ TEMPLATES = [{
             'django.contrib.messages.context_processors.messages',
             'apps.dashboard.context_processors.worksphere_settings',
             'apps.dashboard.context_processors.records_nav',
+            'apps.employees.self_service.employee_menus',
         ],
     },
 }]

@@ -550,9 +550,9 @@ def payroll_periods(request):
     fy = financial_year_for(timezone.localdate())
     return render(request, 'hr_admin/payroll/list.html', {
         'title': 'Payroll Periods',
-        'subtitle': 'Track payroll cycle creation, processing, approval, and payment status.',
+        'subtitle': 'Create periods here, then use Run payroll to calculate, approve and release payslips.',
         'columns': ['Name', 'Month / Year', 'Status', 'Employees', 'Net Amount', 'Statutory Returns', 'Actions'],
-        'header_links': [(f'24Q Q{q} FY {fy}', f"{reverse('payroll_24q')}?financial_year={fy}&quarter={q}") for q in (1, 2, 3, 4)]
+        'header_links': [('▶ Run payroll (Calculate / Approve / Release)', '/payroll/run/')] + [(f'24Q Q{q} FY {fy}', f"{reverse('payroll_24q')}?financial_year={fy}&quarter={q}") for q in (1, 2, 3, 4)]
                         + [(f'24Q Annexure II FY {fy}', f"{reverse('payroll_24q')}?financial_year={fy}&quarter=4&annexure=2")],
         'rows': rows,
         'add_url': reverse('hr_admin:payroll_period_add'),

@@ -231,3 +231,67 @@ class LeaveCancellation(models.Model):
 
     class Meta:
         db_table = 'hr_leave_cancellations'
+
+
+
+from apps.employees.models import ReviewedRequest  # noqa: E402
+
+
+class LeavePlan(models.Model):
+    """Leave an employee intends to take; a planning aid, not an application."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='leave_plans')
+    leave_type = models.ForeignKey(LeaveType, null=True, blank=True, on_delete=models.SET_NULL)
+    from_date = models.DateField()
+    to_date = models.DateField()
+    note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_leave_plans'
+        ordering = ['from_date']
+
+    def __str__(self):
+        return f'{self.employee} plan {self.from_date}–{self.to_date}'
+
+
+class CompOffRequest(ReviewedRequest):
+    """Compensatory off earned for working on a holiday or weekly off; credited to the Comp Off balance on approval."""
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='comp_off_requests')
+    worked_date = models.DateField()
+    days = models.DecimalField(max_digits=3, decimal_places=1, default=1)
+    reason = models.TextField()
+
+    class Meta(ReviewedRequest.Meta):
+        db_table = 'hr_comp_off_requests'
+
+    def __str__(self):
+        return f'{self.employee} comp off for {self.worked_date} ({self.status})'
+
+
+class LeaveEncashmentRequest(ReviewedRequest):
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='leave_encashment_requests')
+    leave_type = models.ForeignKey(LeaveType, on_delete=models.PROTECT)
+    days = models.DecimalField(max_digits=5, decimal_places=1)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    reason = models.TextField(blank=True)
+
+    class Meta(ReviewedRequest.Meta):
+        db_table = 'hr_leave_encashment_requests'
+
+    def __str__(self):
+        return f'{self.employee} encash {self.days} {self.leave_type} ({self.status})'
+
+
+class LeaveAdjustmentRequest(ReviewedRequest):
+    """Ask HR to correct a leave balance (positive adds days, negative removes)."""
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='leave_adjustment_requests')
+    leave_type = models.ForeignKey(LeaveType, on_delete=models.PROTECT)
+    days = models.DecimalField(max_digits=5, decimal_places=1)
+    reason = models.TextField()
+
+    class Meta(ReviewedRequest.Meta):
+        db_table = 'hr_leave_adjustment_requests'
+
+    def __str__(self):
+        return f'{self.employee} adjust {self.leave_type} by {self.days} ({self.status})'

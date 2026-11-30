@@ -37,7 +37,10 @@ class PayrollPeriodTransitionView(APIView):
     permission_classes = [CanManagePayroll]
 
     transitions = {
-        'process': ('draft', 'processing'),
+        'process': ('draft', 'processed'),
+        # Re-run the calculation after fixing salaries, attendance or settings.
+        # Only unapproved (generated) payslips are replaced.
+        'recalculate': ('processed', 'processed'),
         'approve': ('processed', 'approved'),
         'release': ('approved', 'released'),
         'mark_paid': ('released', 'paid'),
@@ -89,7 +92,7 @@ class PayrollPeriodTransitionView(APIView):
                 self._log_transition(request, period, action, response.status_code, {'reason': 'status_guard_failed', 'expected': expected, 'actual': period.status})
                 return response
 
-            if action == 'process':
+            if action in ('process', 'recalculate'):
                 active_employees = set(payroll_employees(period).values_list('id', flat=True))
                 configured_employees = set(
                     EmployeeSalary.objects.filter(
@@ -102,8 +105,13 @@ class PayrollPeriodTransitionView(APIView):
                 )
                 missing = active_employees - configured_employees
                 if missing:
+                    from apps.employees.models import Employee
+                    names = [{'id': str(e.id), 'name': e.get_full_name(), 'code': e.employee_code}
+                             for e in Employee.objects.filter(id__in=missing).order_by('first_name')]
                     response = Response(
-                        {'error': 'Every active employee needs an effective salary record.', 'missing_employee_ids': [str(employee_id) for employee_id in missing]},
+                        {'error': 'Every active employee needs an effective salary record.',
+                         'missing_employee_ids': [str(employee_id) for employee_id in missing],
+                         'missing_employees': names},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
                     self._log_transition(request, period, action, response.status_code, {'reason': 'missing_salary', 'missing_employee_ids': [str(employee_id) for employee_id in missing]})
@@ -113,8 +121,8 @@ class PayrollPeriodTransitionView(APIView):
                 try:
                     period = process_payroll_period(period.pk, request.user)
                 except PayrollCalculationError as exc:
-                    # Return the period to draft so it can be fixed and processed again.
-                    period.status = 'draft'
+                    # Return the period to where it was so it can be fixed and processed again.
+                    period.status = expected
                     period.save(update_fields=['status'])
                     response = Response({'error': str(exc), 'details': exc.details}, status=status.HTTP_400_BAD_REQUEST)
                     self._log_transition(request, period, action, response.status_code, {'reason': 'payroll_calculation_failed', 'details': exc.details})
@@ -146,3 +154,42 @@ class PayrollPeriodTransitionView(APIView):
         response = Response(PayrollPeriodSerializer(period).data)
         self._log_transition(request, period, action, response.status_code, {'remarks': request.data.get('remarks', '')})
         return response
+
+
+class PayrollPeriodPayslipsView(APIView):
+    """All payslips of one period, for payroll staff to review before approving."""
+    permission_classes = [CanManagePayroll]
+
+    def get(self, request, pk):
+        from .models import PayslipRecord
+        rows = (PayslipRecord.objects.filter(payroll_period_id=pk)
+                .select_related('employee', 'employee__department').order_by('employee__first_name'))
+        return Response([_payslip_row(p) for p in rows])
+
+
+class PayrollAllPayslipsView(APIView):
+    """Every employee's payslips for a year (?year=), for payroll staff."""
+    permission_classes = [CanManagePayroll]
+
+    def get(self, request):
+        from .models import PayslipRecord
+        rows = PayslipRecord.objects.select_related('employee', 'employee__department', 'payroll_period')
+        year = request.query_params.get('year')
+        if year and year.isdigit():
+            rows = rows.filter(payroll_period__year=int(year))
+        rows = rows.order_by('-payroll_period__year', '-payroll_period__month', 'employee__first_name')[:2000]
+        return Response([_payslip_row(p, with_period=True) for p in rows])
+
+
+def _payslip_row(p, with_period=False):
+    row = {
+        'id': str(p.id), 'payslip_number': p.payslip_number, 'status': p.status,
+        'employee_name': p.employee.get_full_name(), 'employee_code': p.employee.employee_code,
+        'department': p.employee.department.name if p.employee.department_id else '',
+        'gross_earnings': str(p.gross_earnings), 'total_deductions': str(p.total_deductions),
+        'net_salary': str(p.net_salary),
+    }
+    if with_period:
+        row['period'] = {'id': str(p.payroll_period_id), 'name': p.payroll_period.name,
+                         'month': p.payroll_period.month, 'year': p.payroll_period.year}
+    return row

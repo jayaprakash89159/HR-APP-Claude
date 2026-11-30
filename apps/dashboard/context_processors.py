@@ -41,6 +41,10 @@ def records_nav(request):
         return {}
     try:
         from apps.hr_admin.records import nav_for
-        return {'records_nav': nav_for(user)}
+        ctx = {'records_nav': nav_for(user)}
+        if getattr(user, 'can_manage_employees', False):
+            from apps.employees.request_inbox import pending_counts
+            ctx['hr_request_count'] = sum(pending_counts().values())
+        return ctx
     except Exception:
         return {}

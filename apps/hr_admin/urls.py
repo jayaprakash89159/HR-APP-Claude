@@ -1,11 +1,14 @@
 from django.urls import path
 from apps.dashboard import hr_views
+from apps.employees.request_inbox import inbox as request_inbox_view
+
 from . import approvers_views, records_views, views
 
 app_name = 'hr_admin'
 
 urlpatterns = [
     path('',                                views.admin_dashboard,            name='admin_dashboard'),
+    path('requests/', request_inbox_view, name='request_inbox'),
     path('records/',                        records_views.index,               name='records_index'),
     path('records/<str:app_label>/<str:model_name>/',             records_views.list_view,   name='records_list'),
     path('records/<str:app_label>/<str:model_name>/add/',         records_views.add_view,    name='records_add'),

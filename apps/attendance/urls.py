@@ -1,6 +1,6 @@
 """WorkSphere HR - Attendance Web URLs"""
 from django.urls import path
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from apps.authentication.utils import employee_portal_only, manager_or_hr_portal_only, approver_or_hr_only
@@ -28,8 +28,8 @@ urlpatterns = [
     path('', employee_portal_only(attendance_context_view), name='my_attendance'),
     path('my/', employee_portal_only(attendance_context_view), name='my_attendance_list'),
     path('clock/', employee_portal_only(login_required(lambda r: render(r, 'attendance/clock.html'))), name='clock'),
-    path('od/', employee_portal_only(login_required(lambda r: render(r, 'attendance/od.html'))), name='od'),
-    path('short-time-off/', employee_portal_only(login_required(lambda r: render(r, 'attendance/sto.html'))), name='short_time_off'),
+    path('od/', login_required(lambda r: redirect('/me/time/on-duty/')), name='od'),
+    path('short-time-off/', login_required(lambda r: redirect('/me/time/short-time-off/')), name='short_time_off'),
     path('team/', manager_or_hr_portal_only(login_required(lambda r: render(r, 'attendance/team.html'))), name='team'),
     path('team/approvals/', approver_or_hr_only(login_required(lambda r: render(r, 'attendance/team_approvals.html'))), name='team_approvals'),
 ]

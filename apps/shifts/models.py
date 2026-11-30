@@ -87,3 +87,15 @@ class ShiftChangeRequest(models.Model):
     class Meta:
         db_table = 'hr_shift_change_requests'
         ordering = ['-created_at']
+
+
+
+def current_shift(employee, on_date=None):
+    """The shift in force on a date: the latest active assignment covering it."""
+    from django.db.models import Q
+    from django.utils import timezone
+    on_date = on_date or timezone.localdate()
+    a = (employee.shift_assignments.filter(is_active=True, effective_from__lte=on_date)
+         .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date))
+         .select_related('shift').order_by('-effective_from').first())
+    return a.shift if a else None

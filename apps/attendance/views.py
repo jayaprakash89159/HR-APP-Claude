@@ -195,8 +195,9 @@ class ClockInView(APIView):
                 pass  # Photo optional — don't fail clock-in
 
         # Calculate late minutes
-        if employee.shift_assignments.filter(is_active=True).exists():
-            shift = employee.shift_assignments.filter(is_active=True).first().shift
+        from apps.shifts.models import current_shift
+        shift = current_shift(employee, attendance.date)
+        if shift:
             shift_start = datetime.combine(today, shift.start_time)
             shift_start = timezone.make_aware(shift_start)
             grace = timezone.timedelta(minutes=shift.grace_period_minutes)
@@ -321,8 +322,9 @@ class ClockOutView(APIView):
         attendance.effective_working_minutes = total_mins - attendance.total_break_minutes
 
         # Check if half day
-        if employee.shift_assignments.filter(is_active=True).exists():
-            shift = employee.shift_assignments.filter(is_active=True).first().shift
+        from apps.shifts.models import current_shift
+        shift = current_shift(employee, attendance.date)
+        if shift:
             half_day_mins = float(shift.minimum_hours) * 60
             full_day_mins = float(shift.full_day_hours) * 60
             if attendance.effective_working_minutes < half_day_mins:
