@@ -3,7 +3,8 @@ import 'package:http/http.dart' as http;
 
 import 'api_service.dart';
 import '../utils/pdf_opener_stub.dart'
-  if (dart.library.io) '../utils/pdf_opener_io.dart';
+  if (dart.library.io) '../utils/pdf_opener_io.dart'
+  if (dart.library.js_interop) '../utils/pdf_opener_web.dart';
 
 class PayslipService extends ChangeNotifier {
   final ApiService _api;

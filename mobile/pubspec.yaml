@@ -60,6 +60,7 @@ dependencies:
 
   # File handling
   file_picker: ^8.0.0+1
+  web: ^0.5.1
   open_file: ^3.3.2
   path_provider: ^2.1.2
   image_picker: ^1.0.7

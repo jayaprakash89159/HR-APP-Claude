@@ -51,19 +51,20 @@ class ApprovalWorkflowTests(TestCase):
     def test_swipe_request_approval_marks_attendance_present(self):
         attendance = Attendance.objects.create(
             employee=self.employee,
-            date=timezone.now().date(),
+            date=timezone.localdate(),
             status='absent',
             clock_in=None,
             clock_out=None,
             approval_status='pending',
         )
 
+        # Office hours in local time (on time for the default 10:00 start).
         swipe_request = SwipeRequest.objects.create(
             employee=self.employee,
             attendance=attendance,
             request_type='both',
-            requested_in=timezone.now().replace(hour=9, minute=30, second=0, microsecond=0),
-            requested_out=timezone.now().replace(hour=18, minute=0, second=0, microsecond=0),
+            requested_in=timezone.localtime().replace(hour=9, minute=30, second=0, microsecond=0),
+            requested_out=timezone.localtime().replace(hour=18, minute=0, second=0, microsecond=0),
             reason='Forgot both punches',
             status='pending',
         )

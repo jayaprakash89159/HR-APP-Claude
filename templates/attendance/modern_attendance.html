@@ -131,7 +131,7 @@ async function loadTodayStatus() {
             statusBadge.innerHTML = '<span class="w-3 h-3 bg-green-400 rounded-full animate-pulse"></span><span class="font-semibold">Clocked In</span>';
             const ci = new Date(d.clock_in);
             clockInTime.textContent = 'Checked in at ' + ci.toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', hour12:true});
-            statusText.textContent = d.status === 'late_mark' ? 'Late Arrival' : 'On Time';
+            statusText.textContent = (d.late_minutes > 0 ? `Late by ${d.late_minutes} min (no. ${d.late_count} this month)` : 'On Time') + ' · ' + (d.status_label || '');
             const mins = d.effective_working_minutes || 0;
             hoursWorked.textContent = `${Math.floor(mins/60)}h ${mins%60}m worked today`;
         } else if (d.clock_in && d.clock_out) {
@@ -143,7 +143,7 @@ async function loadTodayStatus() {
             const ci = new Date(d.clock_in);
             const co = new Date(d.clock_out);
             clockInTime.textContent = `${ci.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true})} → ${co.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true})}`;
-            statusText.textContent = d.get_status_display || d.status;
+            statusText.textContent = d.status_label || d.status;
             const mins = d.effective_working_minutes || 0;
             hoursWorked.textContent = `Total: ${Math.floor(mins/60)}h ${mins%60}m`;
         } else {
@@ -262,7 +262,7 @@ async function loadRecords() {
             const d = new Date(rec.date);
             const dateStr = d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',weekday:'short'});
             const colorClass = statusColors[rec.status] || 'bg-gray-100 text-gray-600';
-            const label = statusLabels[rec.status] || rec.status;
+            const label = rec.status_label || statusLabels[rec.status] || rec.status;
             const apprClass = approvalColors[rec.approval_status] || 'bg-gray-100 text-gray-500';
             const apprLabel = approvalLabels[rec.approval_status] || rec.approval_status || '—';
             return `<tr class="hover:bg-gray-50 transition">

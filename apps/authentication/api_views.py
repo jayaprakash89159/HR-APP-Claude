@@ -29,7 +29,7 @@ class LoginAPIView(APIView):
             return Response({'error': 'Email and password required'}, status=400)
 
         from apps.authentication.models import User
-        existing = User.objects.filter(email=email).first()
+        existing = User.objects.filter(email__iexact=email).first()
         if existing and existing.is_locked:
             return Response({'error': 'Account temporarily locked'}, status=403)
 

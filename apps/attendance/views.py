@@ -194,20 +194,14 @@ class ClockInView(APIView):
             except Exception as e:
                 pass  # Photo optional — don't fail clock-in
 
-        # Calculate late minutes
-        from apps.shifts.models import current_shift
-        shift = current_shift(employee, attendance.date)
-        if shift:
-            shift_start = datetime.combine(today, shift.start_time)
-            shift_start = timezone.make_aware(shift_start)
-            grace = timezone.timedelta(minutes=shift.grace_period_minutes)
-
-            if now > (shift_start + grace):
-                late_mins = int((now - shift_start).total_seconds() / 60)
-                attendance.late_minutes = max(0, late_mins - shift.grace_period_minutes)
-                if attendance.late_minutes > 0:
-                    attendance.status = 'late_mark'
-
+        # Late minutes and the month's late number; the day stays 'pending'
+        # until both punches are approved.
+        from apps.attendance import rules
+        attendance.clock_in_approved = False
+        attendance.late_penalty = ''
+        attendance.late_decided_by = None
+        attendance.late_decided_at = None
+        rules.on_punch(attendance)
         attendance.save()
 
         # Create swipe log
@@ -314,28 +308,11 @@ class ClockOutView(APIView):
         attendance.approval_level = 1
         attendance.approved_by = None
         attendance.approved_at = None
-        attendance.status = 'absent'
 
-        # Calculate working hours
-        total_mins = int((now - attendance.clock_in).total_seconds() / 60)
-        attendance.total_working_minutes = total_mins
-        attendance.effective_working_minutes = total_mins - attendance.total_break_minutes
-
-        # Check if half day
-        from apps.shifts.models import current_shift
-        shift = current_shift(employee, attendance.date)
-        if shift:
-            half_day_mins = float(shift.minimum_hours) * 60
-            full_day_mins = float(shift.full_day_hours) * 60
-            if attendance.effective_working_minutes < half_day_mins:
-                attendance.status = 'absent'
-            elif attendance.effective_working_minutes < full_day_mins:
-                attendance.status = 'half_day'
-
-            # Calculate overtime
-            if attendance.effective_working_minutes > full_day_mins:
-                attendance.overtime_minutes = attendance.effective_working_minutes - int(full_day_mins)
-
+        # Hours, overtime and early leaving; the status is decided when both
+        # punches are approved (see apps.attendance.rules.finalize).
+        from apps.attendance import rules
+        rules.on_punch(attendance)
         attendance.save()
 
         SwipeLog.objects.create(
@@ -472,9 +449,11 @@ def decide_attendance(attendance, user, decision, remarks=''):
         next_level, is_final = approvers.next_level_after_approval(
             attendance.employee, 'attendance', attendance.approval_level)
         if is_final:
+            from apps.attendance import rules
             attendance.approval_status = 'approved'
-            if attendance.clock_in and attendance.clock_out:
-                attendance.status = 'present'
+            attendance.clock_in_approved = True
+            # Present / late / half day / absent only once in and out are both approved.
+            rules.finalize(attendance)
         else:
             attendance.approval_level = next_level
     else:
@@ -483,8 +462,7 @@ def decide_attendance(attendance, user, decision, remarks=''):
         # in reports - mark it explicitly so HR can see it was disputed.
         attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
             f"Rejected by {user.email} on {now.strftime('%Y-%m-%d %H:%M')}: {remarks}"
-    attendance.save(update_fields=['status', 'approval_status', 'approval_level', 'approved_by', 'approved_at',
-                                   'approval_remarks', 'admin_remarks'])
+    attendance.save()
 
 
 class AttendanceViewSet(viewsets.ModelViewSet):

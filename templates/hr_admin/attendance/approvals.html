@@ -58,8 +58,11 @@
             <div><p class="text-xs text-gray-400">Check In</p><p class="font-semibold">{% if r.clock_in %}{{ r.clock_in|time:"H:i" }}{% else %}—{% endif %}</p></div>
             <div><p class="text-xs text-gray-400">Check Out</p><p class="font-semibold">{% if r.clock_out %}{{ r.clock_out|time:"H:i" }}{% else %}—{% endif %}</p></div>
             <div><p class="text-xs text-gray-400">Hours</p><p class="font-semibold">{% widthratio r.effective_working_minutes 60 1 %}h</p></div>
-            <div><p class="text-xs text-gray-400">Status</p><p class="font-semibold">{{ r.get_status_display }}</p></div>
+            <div><p class="text-xs text-gray-400">Status</p><p class="font-semibold">{{ r.status_label }}</p></div>
           </div>
+          {% if r.late_minutes %}
+          <p class="mt-2 text-xs font-semibold {% if r.late_penalty %}text-red-600{% else %}text-amber-600{% endif %}"><i class="fas fa-user-clock mr-1"></i>Late by {{ r.late_minutes }} min — late arrival no. {{ r.late_count }} this month{% if r.late_penalty %} · {{ r.get_late_penalty_display }}{% endif %}</p>
+          {% endif %}
 
           <div class="mt-2 flex items-center gap-3 text-xs text-gray-500">
             <span><i class="fas fa-map-marker-alt mr-1"></i>

@@ -211,13 +211,14 @@ async function loadTodayStatus() {
     const d = await r.json();
 
     // Show today summary
+    window._today = d;
     const sc = document.getElementById('todaySummary');
     sc.classList.remove('hidden');
     if (d.clock_in) document.getElementById('sumIn').textContent = new Date(d.clock_in).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true});
     if (d.clock_out) document.getElementById('sumOut').textContent = new Date(d.clock_out).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true});
     const mins = d.effective_working_minutes || 0;
     document.getElementById('sumHours').textContent = `${Math.floor(mins/60)}h ${mins%60}m`;
-    document.getElementById('sumStatus').textContent = d.status || '—';
+    document.getElementById('sumStatus').textContent = d.status_label || d.status || '—';
 
     if (d.clock_in && d.clock_out) {
       dayComplete = true;
@@ -246,7 +247,8 @@ function setStatus(state, data) {
     info.textContent = 'Enable camera and click Clock In';
   } else if (state === 'clocked_in') {
     dot.className = 'w-4 h-4 bg-green-400 rounded-full flex-shrink-0 animate-pulse';
-    lbl.textContent = data.status === 'late_mark' ? 'Clocked in — Late arrival' : 'Clocked in — On time';
+    lbl.textContent = data.late_minutes > 0
+      ? `Clocked in — late by ${data.late_minutes} min (late no. ${data.late_count} this month)` : 'Clocked in — On time';
     const ci = new Date(data.clock_in);
     info.textContent = `Since ${ci.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true})}`;
     const mins = data.effective_working_minutes || 0;
@@ -270,9 +272,12 @@ function renderApprovalBanner(status) {
   if (status === 'pending') {
     el.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-yellow-50 text-yellow-700 border border-yellow-200';
     el.innerHTML = '<i class="fas fa-hourglass-half"></i> Pending approval — your manager/HR will review this punch before it appears in attendance reports.';
+  } else if (status === 'approved' && !(window._today && window._today.clock_out)) {
+    el.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-blue-50 text-blue-700 border border-blue-200';
+    el.innerHTML = '<i class="fas fa-circle-info"></i> In punch approved — clock out so the day can be approved and marked.';
   } else if (status === 'approved') {
     el.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-green-50 text-green-700 border border-green-200';
-    el.innerHTML = '<i class="fas fa-check-circle"></i> Approved — this attendance is reflected in reports.';
+    el.innerHTML = '<i class="fas fa-check-circle"></i> Approved — marked as ' + ((window._today && window._today.status_label) || 'present') + '.';
   } else if (status === 'rejected') {
     el.className = 'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-red-50 text-red-700 border border-red-200';
     el.innerHTML = '<i class="fas fa-circle-exclamation"></i> Rejected by your approver — please contact HR if this is unexpected.';

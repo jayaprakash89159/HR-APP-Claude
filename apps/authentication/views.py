@@ -32,7 +32,7 @@ def login_view(request):
         # Check the lock before verifying the password so a locked account
         # cannot be used to confirm a guessed password.
         from apps.authentication.models import User as UserModel
-        existing = UserModel.objects.filter(email=email).first()
+        existing = UserModel.objects.filter(email__iexact=email).first()
         if existing and existing.is_locked:
             messages.error(request, 'Account temporarily locked due to failed attempts. Try again later.')
             return render(request, 'auth/login.html')
@@ -83,7 +83,7 @@ def login_view(request):
             # Increment failed attempts
             from apps.authentication.models import User as UserModel
             try:
-                failed_user = UserModel.objects.get(email=email)
+                failed_user = UserModel.objects.get(email__iexact=email)
                 failed_user.failed_login_attempts += 1
                 if failed_user.failed_login_attempts >= 5:
                     failed_user.locked_until = timezone.now() + timedelta(minutes=30)
@@ -149,7 +149,7 @@ def forgot_password_view(request):
         email = request.POST.get('email', '').strip().lower()
         from apps.authentication.models import User
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email__iexact=email)
             # Send password reset email (task)
             from apps.notifications.tasks import send_password_reset_email
             send_password_reset_email.delay(str(user.id))

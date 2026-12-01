@@ -115,6 +115,51 @@ class ApiService {
     }
   }
 
+  // Generic PATCH
+  Future<ApiResponse> patch(String path, Map<String, dynamic> body) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$baseUrl$path'),
+        headers: await _headers(),
+        body: jsonEncode(body),
+      );
+      return _handleResponse(response);
+    } on SocketException {
+      return ApiResponse(success: false, error: 'No internet connection');
+    } catch (e) {
+      return ApiResponse(success: false, error: e.toString());
+    }
+  }
+
+  /// Multipart POST with any number of files ({field: (fileName, bytes)}).
+  Future<ApiResponse> postFiles(String path, Map<String, String> fields,
+      Map<String, (String, List<int>)> files) async {
+    try {
+      final token = await getAccessToken();
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+      request.fields.addAll(fields);
+      files.forEach((field, file) {
+        request.files.add(http.MultipartFile.fromBytes(field, file.$2, filename: file.$1));
+      });
+      final response = await http.Response.fromStream(await request.send());
+      return _handleResponse(response);
+    } on SocketException {
+      return ApiResponse(success: false, error: 'No internet connection');
+    } catch (e) {
+      return ApiResponse(success: false, error: e.toString());
+    }
+  }
+
+  /// Raw bytes (PDF downloads). Returns null on failure.
+  Future<List<int>?> getBytes(String path) async {
+    try {
+      final response = await http.get(Uri.parse('$baseUrl$path'), headers: await _headers());
+      if (response.statusCode == 200) return response.bodyBytes;
+    } catch (_) {}
+    return null;
+  }
+
   // POST with multipart (files + form data)
   Future<ApiResponse> postMultipart(
     String path,
@@ -152,14 +197,19 @@ class ApiService {
       final data = jsonDecode(response.body);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return ApiResponse(success: true, data: data);
+      } else if (response.statusCode == 400 && data is Map && data['errors'] is Map) {
+        // Form validation errors from the mobile API: keep them per field.
+        return ApiResponse(success: false, data: data, error: 'Please correct the highlighted fields.', statusCode: 400);
       } else if (response.statusCode == 400) {
         return ApiResponse(success: false, error: _extractError(data), statusCode: 400);
       } else if (response.statusCode == 401) {
         return ApiResponse(success: false, error: 'Session expired. Please login again.', statusCode: 401);
       } else if (response.statusCode == 403) {
-        return ApiResponse(success: false, error: 'Access denied.', statusCode: 403);
+        return ApiResponse(success: false, error: data is Map && data['error'] != null ? data['error'].toString() : 'Access denied.', statusCode: 403);
       } else if (response.statusCode == 404) {
-        return ApiResponse(success: false, error: 'Resource not found.', statusCode: 404);
+        return ApiResponse(success: false, error: data is Map && data['error'] != null ? data['error'].toString() : 'Resource not found.', statusCode: 404);
+      } else if (response.statusCode == 409) {
+        return ApiResponse(success: false, error: _extractError(data), statusCode: 409);
       } else if (response.statusCode >= 500) {
         return ApiResponse(success: false, error: 'Server error. Please try again later.', statusCode: response.statusCode);
       }

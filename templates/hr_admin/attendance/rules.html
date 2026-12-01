@@ -1,0 +1,79 @@
+{% extends "base/base.html" %}
+{% block title %}Attendance Rules{% endblock %}
+{% block page_title %}Attendance Rules{% endblock %}
+{% block page_subtitle %}Office timing, grace period, late-coming allowance and half-day rules{% endblock %}
+{% block content %}
+<div class="grid lg:grid-cols-3 gap-5">
+  <form method="post" class="lg:col-span-2 space-y-5">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{{ form.non_field_errors }}</div>{% endif %}
+
+    <section class="bg-white rounded-xl shadow-sm border p-5">
+      <h3 class="font-bold text-gray-900"><i class="fas fa-clock text-blue-500 mr-2"></i>Office timing</h3>
+      <p class="text-xs text-gray-500 mt-1 mb-4">Used for everyone without a shift. Employees on a shift follow that shift's start time and grace period (Shifts module).</p>
+      <div class="grid sm:grid-cols-3 gap-4">
+        {% for f in form %}{% if f.name == 'office_start_time' or f.name == 'office_end_time' or f.name == 'grace_minutes' %}
+        <label class="block text-sm"><span class="font-semibold text-gray-700">{{ f.label }}</span>{{ f }}
+          {% if f.name == 'grace_minutes' %}<span class="text-xs text-gray-400">minutes</span>{% endif %}
+          {% for e in f.errors %}<span class="block text-xs text-red-600">{{ e }}</span>{% endfor %}</label>
+        {% endif %}{% endfor %}
+      </div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm border p-5">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="font-bold text-gray-900"><i class="fas fa-user-clock text-amber-500 mr-2"></i>Late-coming rule</h3>
+        <label class="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">{{ form.late_rule_enabled }} On</label>
+      </div>
+      <div class="mt-4 space-y-4" id="lateBox">
+        <label class="block text-sm max-w-xs"><span class="font-semibold text-gray-700">Late arrivals allowed per month</span>{{ form.late_allowed_per_month }}
+          {% for e in form.late_allowed_per_month.errors %}<span class="block text-xs text-red-600">{{ e }}</span>{% endfor %}</label>
+        <fieldset><legend class="text-sm font-semibold text-gray-700 mb-1">When the allowance is used up</legend>
+          <div class="space-y-1 text-sm">{% for r in form.late_action %}<label class="flex items-center gap-2">{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}</div></fieldset>
+        <fieldset><legend class="text-sm font-semibold text-gray-700 mb-1">Arrival after the grace period</legend>
+          <div class="space-y-1 text-sm">{% for r in form.beyond_grace_action %}<label class="flex items-center gap-2">{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}</div></fieldset>
+      </div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm border p-5">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="font-bold text-gray-900"><i class="fas fa-hourglass-half text-purple-500 mr-2"></i>Short-hours rule</h3>
+        <label class="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">{{ form.hours_rule_enabled }} On</label>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-4 mt-4" id="hoursBox">
+        {% for f in form %}{% if f.name == 'full_day_hours' or f.name == 'half_day_hours' %}
+        <label class="block text-sm"><span class="font-semibold text-gray-700">{{ f.label }}</span>{{ f }}
+          <span class="text-xs text-gray-400">{{ f.help_text }}</span>
+          {% for e in f.errors %}<span class="block text-xs text-red-600">{{ e }}</span>{% endfor %}</label>
+        {% endif %}{% endfor %}
+      </div>
+    </section>
+
+    {% if can_edit %}
+    <div class="flex gap-3"><button class="px-5 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700"><i class="fas fa-save mr-1"></i>Save rules</button>
+      <a href="{% url 'hr_admin:late_arrivals' %}" class="px-5 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg">Late arrivals</a></div>
+    {% else %}<p class="text-sm text-gray-500">Only HR can change these rules.</p>{% endif %}
+  </form>
+
+  <aside class="space-y-4">
+    <div class="bg-white rounded-xl shadow-sm border p-5">
+      <h3 class="font-bold text-gray-900 mb-3"><i class="fas fa-circle-info text-blue-500 mr-2"></i>How it works now</h3>
+      <ul class="space-y-2 text-sm text-gray-600 list-disc pl-5">{% for line in summary %}<li>{{ line }}</li>{% endfor %}</ul>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-5 text-sm text-gray-600">
+      <h3 class="font-bold text-gray-900 mb-2">Example</h3>
+      <p>Office 10:00, grace 15 min, 3 allowed. An employee arrives at 10:08 on the 3rd, 5th and 9th — all full days.
+        On the 12th they arrive at 10:05: that is late arrival no. 4, so the day becomes a <b>half day</b>.
+        HR can open <a class="text-blue-600 hover:underline" href="{% url 'hr_admin:late_arrivals' %}">Late Arrivals</a> and keep it as a full day.</p>
+    </div>
+    {% if policy.updated_by %}<p class="text-xs text-gray-400">Last changed by {{ policy.updated_by.email }} on {{ policy.updated_at|date:"d M Y H:i" }}</p>{% endif %}
+  </aside>
+</div>
+<script>
+  [['id_late_rule_enabled','lateBox'],['id_hours_rule_enabled','hoursBox']].forEach(([c,b])=>{
+    const cb=document.getElementById(c), box=document.getElementById(b); if(!cb||!box) return;
+    const sync=()=>box.style.opacity=cb.checked?'1':'.45'; cb.addEventListener('change',sync); sync();
+  });
+  {% if not can_edit %}document.querySelectorAll('form input, form select').forEach(i=>i.disabled=true);{% endif %}
+</script>
+{% endblock %}

@@ -491,3 +491,118 @@ class ReviewedRequest(models.Model):
     class Meta:
         abstract = True
         ordering = ['-created_at']
+
+
+# ── Profile records shown on the mobile Self Service / Quick Info screens ────
+
+class EmployeeLanguage(models.Model):
+    PROFICIENCY = [('basic', 'Basic'), ('conversational', 'Conversational'), ('fluent', 'Fluent'), ('native', 'Native')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='languages')
+    language = models.CharField(max_length=50)
+    can_read = models.BooleanField(default=True)
+    can_write = models.BooleanField(default=True)
+    can_speak = models.BooleanField(default=True)
+    proficiency = models.CharField(max_length=15, choices=PROFICIENCY, default='fluent')
+
+    class Meta:
+        db_table = 'hr_employee_languages'
+        ordering = ['language']
+
+    def __str__(self):
+        return f'{self.employee} - {self.language}'
+
+
+class EmployeeSocialProfile(models.Model):
+    PLATFORMS = [('linkedin', 'LinkedIn'), ('github', 'GitHub'), ('twitter', 'X / Twitter'), ('facebook', 'Facebook'),
+                 ('instagram', 'Instagram'), ('website', 'Website / blog'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='social_profiles')
+    platform = models.CharField(max_length=15, choices=PLATFORMS)
+    url = models.URLField(max_length=300, verbose_name='Profile link')
+
+    class Meta:
+        db_table = 'hr_employee_social_profiles'
+        ordering = ['platform']
+
+    def __str__(self):
+        return f'{self.employee} - {self.get_platform_display()}'
+
+
+class EmployeeImmigration(models.Model):
+    DOC_TYPES = [('visa', 'Visa'), ('work_permit', 'Work permit'), ('residence_permit', 'Residence permit'),
+                 ('oci', 'OCI / PIO card'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='immigration_documents')
+    document_type = models.CharField(max_length=20, choices=DOC_TYPES, default='visa')
+    country = models.CharField(max_length=60)
+    document_number = models.CharField(max_length=50)
+    visa_category = models.CharField(max_length=60, blank=True, help_text='e.g. H-1B, B1/B2, Schengen C')
+    issue_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    remarks = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        db_table = 'hr_employee_immigration'
+        ordering = ['-expiry_date']
+
+    def __str__(self):
+        return f'{self.employee} - {self.get_document_type_display()} {self.country}'
+
+
+class EmployeeAsset(models.Model):
+    """Company property issued to an employee; maintained by HR/IT."""
+    ASSET_TYPES = [('laptop', 'Laptop'), ('desktop', 'Desktop'), ('mobile', 'Mobile phone'), ('sim', 'SIM card'),
+                   ('id_card', 'ID / access card'), ('vehicle', 'Vehicle'), ('tools', 'Tools / equipment'),
+                   ('furniture', 'Furniture'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='assets')
+    asset_type = models.CharField(max_length=15, choices=ASSET_TYPES)
+    name = models.CharField(max_length=120, help_text='e.g. Dell Latitude 5440')
+    asset_code = models.CharField(max_length=50, blank=True, verbose_name='Asset tag / serial no.')
+    issued_on = models.DateField()
+    returned_on = models.DateField(null=True, blank=True)
+    condition = models.CharField(max_length=60, blank=True)
+    remarks = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        db_table = 'hr_employee_assets'
+        ordering = ['returned_on', '-issued_on']
+
+    def __str__(self):
+        return f'{self.name} ({self.employee})'
+
+
+class CompanyPolicy(models.Model):
+    """HR policies employees can read on the portal and the app."""
+    CATEGORIES = [('hr', 'HR'), ('leave', 'Leave & attendance'), ('travel', 'Travel & expenses'), ('it', 'IT & security'),
+                  ('conduct', 'Code of conduct'), ('safety', 'Health & safety'), ('other', 'Other')]
+    title = models.CharField(max_length=150)
+    category = models.CharField(max_length=15, choices=CATEGORIES, default='hr')
+    summary = models.TextField(blank=True, help_text='Short text shown in the app')
+    document = models.FileField(upload_to='policies/', null=True, blank=True)
+    effective_from = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_company_policies'
+        ordering = ['category', 'title']
+        verbose_name_plural = 'Company policies'
+
+    def __str__(self):
+        return self.title
+
+
+class ReimbursementClaim(ReviewedRequest):
+    """Expense claim; on HR approval it is paid with the next salary (non-taxable)."""
+    CLAIM_TYPES = [('travel', 'Travel'), ('food', 'Food'), ('fuel', 'Fuel / conveyance'), ('medical', 'Medical'),
+                   ('phone', 'Phone / internet'), ('accommodation', 'Accommodation'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='reimbursement_claims')
+    claim_type = models.CharField(max_length=15, choices=CLAIM_TYPES)
+    expense_date = models.DateField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    description = models.CharField(max_length=300)
+    receipt = models.FileField(upload_to='reimbursements/', null=True, blank=True)
+
+    class Meta(ReviewedRequest.Meta):
+        db_table = 'hr_reimbursement_claims'
+
+    def __str__(self):
+        return f'{self.employee} {self.get_claim_type_display()} ₹{self.amount} ({self.status})'

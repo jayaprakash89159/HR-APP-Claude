@@ -74,6 +74,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
     def save(self, *args, **kwargs):
+        # Login lowercases what is typed, so the stored email must be lowercase
+        # too; otherwise "Name@company.com" can never sign in.
+        if self.email:
+            self.email = self.email.strip().lower()
         if not self.username:
             self.username = self.email.split('@')[0]
         super().save(*args, **kwargs)

@@ -21,6 +21,9 @@ class Attendance(models.Model):
         ('leave', 'Leave'),
         ('comp_off', 'Comp Off'),
         ('short_leave', 'Short Leave'),
+        # A punched day is only marked present/half day/absent once both
+        # the in and the out punch are approved; until then it is pending.
+        ('pending', 'Awaiting Approval'),
     ]
 
     SOURCE_CHOICES = [
@@ -48,8 +51,22 @@ class Attendance(models.Model):
     overtime_minutes = models.PositiveIntegerField(default=0)
 
     # Late/Early
-    late_minutes = models.PositiveIntegerField(default=0)
+    late_minutes = models.PositiveIntegerField(default=0, help_text='Minutes after office start time')
     early_leaving_minutes = models.PositiveIntegerField(default=0)
+    # Late-coming rule (see AttendancePolicy): which late arrival of the month
+    # this was, and what happened to it.
+    LATE_PENALTY_CHOICES = [
+        ('', 'None'),
+        ('half_day', 'Half day'),
+        ('review', 'Awaiting HR decision'),
+        ('waived', 'Kept as full day'),
+    ]
+    late_count = models.PositiveSmallIntegerField(default=0, help_text='Nth late arrival of the month (0 = on time)')
+    late_penalty = models.CharField(max_length=10, choices=LATE_PENALTY_CHOICES, blank=True, default='')
+    late_decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                        on_delete=models.SET_NULL, related_name='late_decisions')
+    late_decided_at = models.DateTimeField(null=True, blank=True)
+    clock_in_approved = models.BooleanField(default=False)
 
     # Source
     clock_in_source = models.CharField(max_length=15, choices=SOURCE_CHOICES, blank=True)
@@ -134,7 +151,73 @@ class Attendance(models.Model):
         hours = minutes // 60
         mins = minutes % 60
         return f"{hours}h {mins}m"
-    
+
+    @property
+    def status_label(self) -> str:
+        """What the day stands at, in words: the final status only once both
+        punches are approved, otherwise which punch is still waiting."""
+        if self.approval_status == 'rejected':
+            return 'Rejected'
+        if self.clock_in and not self.clock_out:
+            return 'In approved · no clock-out yet' if self.approval_status == 'approved' else 'In punch awaiting approval'
+        if self.clock_in and self.clock_out and self.approval_status == 'pending':
+            return 'Out punch awaiting approval' if self.clock_in_approved else 'In & out awaiting approval'
+        label = self.get_status_display()
+        if self.late_penalty == 'half_day':
+            label += f' (late #{self.late_count})'
+        elif self.late_penalty == 'review':
+            label += f' · late #{self.late_count}, HR to decide'
+        return label
+
+
+class AttendancePolicy(models.Model):
+    """Company-wide attendance rules, set by HR. One row."""
+    LATE_ACTIONS = [
+        ('auto', 'Mark half day automatically (HR can change it to full day)'),
+        ('review', 'Flag it and let HR decide half day or full day'),
+    ]
+    BEYOND_GRACE = [
+        ('count', 'Count it as a late arrival like any other'),
+        ('half_day', 'Half day straight away'),
+    ]
+    office_start_time = models.TimeField(default='10:00',
+                                         help_text='Used for employees without a shift; a shift\'s own timing wins.')
+    office_end_time = models.TimeField(default='18:00')
+    grace_minutes = models.PositiveIntegerField(default=15, help_text='Late arrival within this many minutes is tolerated')
+
+    late_rule_enabled = models.BooleanField(default=True, verbose_name='Late-coming rule on')
+    late_allowed_per_month = models.PositiveSmallIntegerField(default=3)
+    late_action = models.CharField(max_length=10, choices=LATE_ACTIONS, default='auto',
+                                   verbose_name='When the allowance is used up')
+    beyond_grace_action = models.CharField(max_length=10, choices=BEYOND_GRACE, default='count',
+                                           verbose_name='Arrival after the grace period')
+
+    hours_rule_enabled = models.BooleanField(default=True, verbose_name='Short-hours rule on')
+    full_day_hours = models.DecimalField(max_digits=4, decimal_places=2, default=7,
+                                         help_text='Worked less than this → half day (shift value wins)')
+    half_day_hours = models.DecimalField(max_digits=4, decimal_places=2, default=4,
+                                         help_text='Worked less than this → absent (shift value wins)')
+
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hr_attendance_policy'
+        verbose_name = 'Attendance rules'
+        verbose_name_plural = 'Attendance rules'
+
+    def __str__(self):
+        return 'Attendance rules'
+
+    @classmethod
+    def load(cls):
+        policy = cls.objects.order_by('pk').first()
+        if policy is None:
+            # Re-read so the defaults come back as real time/decimal values.
+            policy = cls.objects.get(pk=cls.objects.create().pk)
+        return policy
+
 
 
 class AttendanceRegularization(models.Model):

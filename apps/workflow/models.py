@@ -173,15 +173,14 @@ class SwipeRequest(models.Model):
             if self.request_type in ('out', 'both') and self.requested_out:
                 self.attendance.clock_out = self.requested_out
 
+            from apps.attendance import rules
             self.attendance.approval_status = 'approved'
+            self.attendance.clock_in_approved = True
             self.attendance.approved_by = approver_user
             self.attendance.approved_at = timezone.now()
-
-            if self.attendance.clock_in and self.attendance.clock_out:
-                self.attendance.status = 'present'
-                self.attendance.save(update_fields=['clock_in', 'clock_out', 'status', 'approval_status', 'approved_by', 'approved_at'])
-            else:
-                self.attendance.save(update_fields=['clock_in', 'clock_out', 'approval_status', 'approved_by', 'approved_at'])
+            # Same rules as a normal punch: late arrival, hours, then the day's status.
+            rules.finalize(self.attendance)
+            self.attendance.save()
 
         return True
 

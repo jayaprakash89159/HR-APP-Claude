@@ -8,6 +8,7 @@ import '../utils/app_theme.dart';
 import '../widgets/stat_card.dart';
 import '../widgets/leave_balance_card.dart';
 import '../utils/time_format.dart';
+import '../widgets/spine_tiles.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -437,10 +438,10 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actions = [
-      {'icon': Icons.beach_access_rounded, 'label': 'Apply Leave', 'color': AppTheme.primary, 'route': '/leave/apply'},
-      {'icon': Icons.work_outline_rounded, 'label': 'On Duty', 'color': AppTheme.secondary, 'route': '/od/apply'},
-      {'icon': Icons.schedule_rounded, 'label': 'Short Leave', 'color': AppTheme.accent, 'route': '/short-leave'},
-      {'icon': Icons.receipt_long_rounded, 'label': 'Payslips', 'color': const Color(0xFF8B5CF6), 'route': '/payslips'},
+      {'icon': Icons.beach_access_rounded, 'label': 'Apply Leave', 'color': AppTheme.primary, 'route': 'screen:leave'},
+      {'icon': Icons.work_outline_rounded, 'label': 'On Duty', 'color': AppTheme.secondary, 'route': 'form:od'},
+      {'icon': Icons.schedule_rounded, 'label': 'Short Leave', 'color': AppTheme.accent, 'route': 'form:short_time_off'},
+      {'icon': Icons.credit_card_rounded, 'label': 'Missed Punch', 'color': const Color(0xFF8B5CF6), 'route': 'form:swipe'},
     ];
 
     return Column(
@@ -452,7 +453,7 @@ class _QuickActions extends StatelessWidget {
           children: actions.map((action) {
             return Expanded(
               child: GestureDetector(
-                onTap: () {}, // Navigate
+                onTap: () => openRoute(context, action['route'] as String),
                 child: Container(
                   margin: const EdgeInsets.only(right: 8),
                   padding: const EdgeInsets.all(14),

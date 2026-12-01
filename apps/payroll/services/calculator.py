@@ -379,8 +379,13 @@ def pending_approvals(period, employees):
     def row(code):
         return pending.setdefault(code, {'employee_code': code, 'pending_attendance': 0, 'pending_leave': 0})
 
+    from django.db.models import Q
+    # Also undecided days: approved in-punch with no approved out-punch, and
+    # late arrivals waiting for HR to choose half day or full day.
+    undecided = Q(approval_status='pending') | Q(approval_status='approved', status='pending') | \
+        Q(approval_status='approved', late_penalty='review')
     for item in (Attendance.objects.filter(
-            employee_id__in=ids, date__range=(period.from_date, period.to_date), approval_status='pending')
+            undecided, employee_id__in=ids, date__range=(period.from_date, period.to_date))
             .values('employee__employee_code').annotate(count=Count('id'))):
         row(item['employee__employee_code'])['pending_attendance'] = item['count']
     for item in (LeaveApplication.objects.filter(

@@ -40,6 +40,7 @@ urlpatterns = [
         path('notifications/', include('apps.notifications.api_urls')),
         path('dashboard/',     include('apps.dashboard.api_urls')),
         path('workflow/',      include('apps.workflow.api_urls')),
+        path('m/',             include('apps.employees.mobile_urls')),
     ])),
 
     # API docs

@@ -2,7 +2,7 @@ from django.urls import path
 from apps.dashboard import hr_views
 from apps.employees.request_inbox import inbox as request_inbox_view
 
-from . import approvers_views, records_views, views
+from . import approvers_views, attendance_rules_views, records_views, views
 
 app_name = 'hr_admin'
 
@@ -83,7 +83,10 @@ urlpatterns = [
     path('attendance/',                     views.attendance_list,            name='attendance_list'),
     path('attendance/approvals/',           views.attendance_approvals,       name='attendance_approvals'),
     path('attendance/<uuid:pk>/decide/',    views.attendance_approve_action,  name='attendance_approve_action'),
-    path('attendance/bulk-upload/',         views.attendance_bulk_upload,     name='attendance_bulk_upload'),
+    path('attendance/rules/',               attendance_rules_views.attendance_rules, name='attendance_rules'),
+    path('attendance/late/',                attendance_rules_views.late_arrivals,    name='late_arrivals'),
+    path('attendance/late/<uuid:pk>/',      attendance_rules_views.late_decide,      name='late_decide'),
+    path('attendance/bulk-upload/',        views.attendance_bulk_upload,     name='attendance_bulk_upload'),
     path('attendance/template/',            views.attendance_csv_template,    name='attendance_csv_template'),
 
     # Leaves

@@ -145,6 +145,20 @@ def _approve_confirmation(obj, user):
     return f'{emp.get_full_name()} confirmed from {emp.confirmation_date:%d %b %Y}.'
 
 
+def _approve_reimbursement(obj, user):
+    from apps.payroll.models import PayrollAdjustment, PayrollPeriod
+    today = timezone.localdate()
+    period = (PayrollPeriod.objects.filter(status='draft', year__gte=today.year)
+              .exclude(year=today.year, month__lt=today.month).order_by('year', 'month').first())
+    if period is None:
+        raise Refuse('Create a draft payroll period for this month (Payroll Periods) so the claim can be paid.')
+    PayrollAdjustment.objects.create(
+        employee=obj.employee, payroll_period=period, adjustment_type='reimbursement', amount=obj.amount,
+        is_taxable=False, description=f'Reimbursement: {obj.get_claim_type_display()} {obj.expense_date:%d %b %Y}',
+        status='approved', created_by=user)
+    return f'₹{obj.amount:,.2f} added to {period.name} payroll.'
+
+
 def _model(label):
     from django.apps import apps
     return apps.get_model(label)
@@ -172,6 +186,8 @@ KINDS = {
     'short_time_off': {'label': 'Short Time Off', 'model': 'attendance.ShortTimeOff', 'approve': _approve_sto,
                        'remarks_field': 'remarks', 'reviewed': False,
                        'detail': lambda o: f'{o.date:%d %b %Y} · {o.from_time:%H:%M}–{o.to_time:%H:%M} ({o.duration_minutes} min) · {o.reason}'},
+    'reimbursement': {'label': 'Reimbursement', 'model': 'employees.ReimbursementClaim', 'approve': _approve_reimbursement,
+                      'detail': lambda o: f'{o.get_claim_type_display()} · {o.expense_date:%d %b %Y} · ₹{o.amount:,.2f} · {o.description}'},
     'confirmation': {'label': 'Confirmation', 'model': 'employees.SelfServiceRequest', 'approve': _approve_confirmation,
                      'filter': {'request_type': 'confirmation'},
                      'detail': lambda o: o.message or 'Requested confirmation'},

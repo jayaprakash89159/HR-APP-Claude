@@ -17,15 +17,16 @@ def auto_punch_out():
         clock_out__isnull=True,
     )
 
+    from apps.attendance import rules
     count = 0
     for record in pending:
         record.clock_out = now.replace(hour=23, minute=59, second=0, microsecond=0)
-        total_mins = int((record.clock_out - record.clock_in).total_seconds() / 60)
-        record.total_working_minutes = max(0, total_mins)
-        record.effective_working_minutes = max(0, total_mins - record.total_break_minutes)
         record.admin_remarks = 'Auto punched out by system at midnight'
-        record.save(update_fields=['clock_out', 'total_working_minutes',
-                                   'effective_working_minutes', 'admin_remarks'])
+        # The out punch was not made by the employee, so an approver must look at it.
+        record.approval_status = 'pending'
+        record.approval_level = 1
+        rules.on_punch(record)
+        record.save()
         count += 1
 
     return f'Auto punched out {count} employees'
