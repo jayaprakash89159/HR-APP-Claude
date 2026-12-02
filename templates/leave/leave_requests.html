@@ -13,7 +13,7 @@
             <h3 id="cntPending" class="text-2xl font-bold text-yellow-500 mt-1">—</h3>
         </div>
         <div class="bg-white rounded-xl p-4 border shadow-sm">
-            <p class="text-xs text-gray-500">Approved This Month</p>
+            <p class="text-xs text-gray-500">Approved</p>
             <h3 id="cntApproved" class="text-2xl font-bold text-green-600 mt-1">—</h3>
         </div>
     </div>
@@ -73,10 +73,11 @@ let currentFilter = 'pending';
 
 async function loadRequests() {
     try {
-        const r = await fetch('/api/v1/leave/pending-approvals/', {credentials:'include'});
+        // Load every status once; the tabs then filter locally.
+        const r = await fetch('/api/v1/leave/pending-approvals/?status=all', {credentials:'include'});
         if (!r.ok) throw new Error(r.status);
         allRequests = await r.json();
-        renderRequests(allRequests.filter(a => currentFilter ? a.status === currentFilter : true));
+        filterRequests(currentFilter);
 
         const pending = allRequests.filter(a => a.status === 'pending').length;
         const approved = allRequests.filter(a => a.status === 'approved').length;
@@ -87,8 +88,18 @@ async function loadRequests() {
     }
 }
 
+const TAB_STYLES = {
+    pending: 'bg-yellow-100 text-yellow-700', approved: 'bg-green-100 text-green-700',
+    rejected: 'bg-red-100 text-red-700', all: 'bg-blue-100 text-blue-700',
+};
 function filterRequests(status) {
     currentFilter = status;
+    for (const key of ['pending', 'approved', 'rejected', 'all']) {
+        const btn = document.getElementById('btn-' + key);
+        if (!btn) continue;
+        const active = (status || 'all') === key;
+        btn.className = 'px-3 py-1.5 text-sm font-semibold rounded-lg ' + (active ? TAB_STYLES[key] : 'bg-gray-100 text-gray-700');
+    }
     renderRequests(allRequests.filter(a => status ? a.status === status : true));
 }
 
@@ -112,7 +123,7 @@ function renderRequests(items) {
             <td class="px-4 py-3 text-sm text-gray-500 max-w-xs">${(a.reason||'').substring(0,60)}${(a.reason||'').length>60?'…':''}</td>
             <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full ${sc[a.status]||'bg-gray-100 text-gray-600'}">${a.status_display}</span></td>
             <td class="px-4 py-3">
-                ${a.status === 'pending' ? `<button onclick="openModal('${a.id}', '${(a.employee_name||'').replace(/'/g,"\\'")}', '${a.leave_type.name}')"
+                ${a.can_review ? `<button onclick="openModal('${a.id}', '${(a.employee_name||'').replace(/'/g,"\\'")}', '${a.leave_type.name}')"
                     class="px-3 py-1 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700">Review</button>` : '—'}
             </td>
         </tr>`).join('');

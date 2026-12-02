@@ -2,9 +2,9 @@
 # WorkSphere HR - Production Docker Compose
 # All issues fixed:
 #   1. celery-beat waits for migrations using table-check script
-#   2. All Redis URLs hardcoded (no variable interpolation)
+#   2. Secrets come from .env (compose stops if one is missing)
 #   3. No SSL volume mounts
-#   4. Correct DB credentials everywhere
+#   4. Demo data only when SEED_DEMO_DATA=true
 # ================================================================
 
 services:
@@ -19,7 +19,7 @@ services:
     environment:
       POSTGRES_DB:       worksphere_hr
       POSTGRES_USER:     worksphere
-      POSTGRES_PASSWORD: worksphere123
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -45,13 +45,13 @@ services:
       redis-server
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
-      --requirepass worksphere123
+      --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - redis_data:/data
     ports:
       - "6380:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "worksphere123", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -75,16 +75,21 @@ services:
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
-      REDIS_URL:             "redis://:worksphere123@redis:6379/0"
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_URL:             "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
       DEBUG:                 "False"
       ALLOWED_HOSTS:         "localhost,127.0.0.1,0.0.0.0"
       CSRF_TRUSTED_ORIGINS:  "http://localhost,http://localhost:8090,http://localhost:8091,http://127.0.0.1,http://127.0.0.1:8090,http://127.0.0.1:8091"
       TIME_ZONE:             "Asia/Kolkata"
+      APPROVALS_MANAGER_ONLY: "${APPROVALS_MANAGER_ONLY:-False}"
+      LEAVE_APPROVAL_LEVELS:  "${LEAVE_APPROVAL_LEVELS:-2}"
       COMPANY_NAME:          "WorkSphere HR"
+      USE_TLS:               "${USE_TLS:-False}"
+      CORS_ALLOWED_ORIGINS:  "${CORS_ALLOWED_ORIGINS:-}"
+      SEED_DEMO_DATA:        "${SEED_DEMO_DATA:-false}"
     command: >
       sh -c "
         python manage.py wait_for_db &&
@@ -110,6 +115,13 @@ services:
   # Celery Worker
   # ─────────────────────────────────────
   celery:
+    # The image's default healthcheck curls :8000, which workers don't serve.
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A worksphere inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
     build:
       context: .
       dockerfile: Dockerfile
@@ -122,11 +134,11 @@ services:
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
-      REDIS_URL:             "redis://:worksphere123@redis:6379/0"
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_URL:             "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
     command: >
       sh -c "
         python manage.py wait_for_db &&
@@ -147,6 +159,9 @@ services:
   # Celery Beat — waits for migrations
   # ─────────────────────────────────────
   celery-beat:
+    # Beat has no network endpoint to probe; disable the inherited web check.
+    healthcheck:
+      disable: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -159,11 +174,11 @@ services:
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
-      REDIS_URL:             "redis://:worksphere123@redis:6379/0"
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_URL:             "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
     # wait_for_migrations.py polls until django_celery_beat_periodictask exists
     command: >
       sh -c "
@@ -185,6 +200,12 @@ services:
   # Flower (Celery Monitor)
   # ─────────────────────────────────────
   flower:
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5555/healthcheck || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
     build:
       context: .
       dockerfile: Dockerfile
@@ -193,21 +214,21 @@ services:
     restart: unless-stopped
     environment:
       DJANGO_SETTINGS_MODULE: worksphere.settings
-      CELERY_BROKER_URL:     "redis://:worksphere123@redis:6379/1"
-      CELERY_RESULT_BACKEND: "redis://:worksphere123@redis:6379/2"
-      SECRET_KEY:            "WorkSphereHR-Secret-Key-2025-Production-MinFiftyCharsRequired!!"
+      CELERY_BROKER_URL:     "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@redis:6379/2"
+      SECRET_KEY:            "${SECRET_KEY:?Set SECRET_KEY in .env}"
       DB_HOST:               postgres
       DB_PORT:               "5432"
       DB_NAME:               worksphere_hr
       DB_USER:               worksphere
-      DB_PASSWORD:           worksphere123
+      DB_PASSWORD:           ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     command: >
       sh -c "
         python /app/scripts/wait_for_migrations.py &&
         celery -A worksphere flower
         --port=5555
-        --basic_auth=admin:flower123
-        --broker=redis://:worksphere123@redis:6379/1
+        --basic_auth=${FLOWER_USER:?Set FLOWER_USER in .env}:${FLOWER_PASSWORD:?Set FLOWER_PASSWORD in .env}
+        --broker=redis://:${REDIS_PASSWORD}@redis:6379/1
       "
     ports:
       - "5566:5555"

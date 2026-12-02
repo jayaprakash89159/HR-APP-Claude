@@ -1,0 +1,47 @@
+{% extends "base/base.html" %}
+{% block title %}Leave Planner{% endblock %}
+{% block page_title %}Leave Planner{% endblock %}
+{% block page_subtitle %}{{ month|date:"F Y" }}{% endblock %}
+{% block extra_css %}
+<style>
+  .pl-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));}
+  .pl-cell{min-height:96px;padding:6px;border-right:1px solid var(--ws-line);border-bottom:1px solid var(--ws-line);}
+  .pl-tag{display:block;font-size:11px;line-height:1.3;padding:2px 5px;border-radius:5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .pl-plan{background:#EDE9FE;color:#5B21B6}.pl-mine{background:#DCFCE7;color:#166534}.pl-pending{background:#FEF3C7;color:#92400E}
+  .pl-team{background:#E0F2FE;color:#075985}.pl-holiday{background:#FEE2E2;color:#991B1B}
+  html[data-theme="dark"] .pl-plan{background:rgba(160,140,255,.2);color:#D5CCFF}html[data-theme="dark"] .pl-mine{background:rgba(79,224,165,.18);color:#8CF0C4}
+  html[data-theme="dark"] .pl-pending{background:rgba(255,197,90,.18);color:#FFD58F}html[data-theme="dark"] .pl-team{background:rgba(59,118,255,.2);color:#A9C4FF}
+  html[data-theme="dark"] .pl-holiday{background:rgba(255,107,107,.2);color:#FFB0B0}
+  @media (max-width:640px){.pl-cell{min-height:64px;padding:3px}.pl-tag{font-size:9px;padding:1px 3px}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-4"><a href="/leave/" class="text-blue-600 hover:underline">Leave</a><span>/</span><span class="text-gray-700 font-semibold">Leave Planner</span></div>
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="?month={{ prev_m }}" class="px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm" aria-label="Previous month"><i class="fas fa-chevron-left"></i></a>
+    <h2 class="text-lg font-semibold text-gray-900 px-2">{{ month|date:"F Y" }}</h2>
+    <a href="?month={{ next_m }}" class="px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm" aria-label="Next month"><i class="fas fa-chevron-right"></i></a>
+    <a href="?" class="px-3 py-2 rounded-lg text-blue-600 text-sm">Today</a>
+    <a href="/me/leave/planner/add/" class="ml-auto px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-plus mr-1"></i>Add planned leave</a>
+  </div>
+  <div class="flex flex-wrap gap-3 text-xs"><span class="pl-tag pl-plan">My plan</span><span class="pl-tag pl-mine">My approved leave</span><span class="pl-tag pl-pending">My pending leave</span><span class="pl-tag pl-team">Team</span><span class="pl-tag pl-holiday">Holiday</span></div>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="pl-grid bg-gray-50 text-xs font-semibold text-gray-500 text-center">{% for d in "MTWTFSS" %}<div class="py-2">{{ d }}</div>{% endfor %}</div>
+    {% for week in weeks %}<div class="pl-grid">{% for c in week %}
+      <div class="pl-cell {% if not c.in_month %}bg-gray-50{% endif %}">
+        <span class="text-xs {% if c.today %}inline-flex w-6 h-6 items-center justify-center rounded-full bg-blue-600 text-white font-bold{% elif c.in_month %}text-gray-800 font-semibold{% else %}text-gray-400{% endif %}">{{ c.date.day }}</span>
+        {% for m in c.marks %}<span class="pl-tag pl-{{ m.kind }}" title="{{ m.label }}">{{ m.label }}</span>{% endfor %}
+      </div>{% endfor %}</div>{% endfor %}
+  </div>
+  {% if plans %}
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-5 py-3 border-b border-gray-100 text-sm font-semibold text-gray-900">My plans this month</div>
+    <ul class="divide-y divide-gray-100 text-sm">{% for p in plans %}<li class="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+      <span class="text-gray-800">{{ p.from_date|date:"d M" }} – {{ p.to_date|date:"d M Y" }}{% if p.leave_type %} · {{ p.leave_type.name }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
+      <span class="flex items-center gap-3"><a href="/leave/apply/" class="text-xs font-semibold text-blue-600 hover:underline">Apply now</a>
+        <form method="post">{% csrf_token %}<input type="hidden" name="delete" value="{{ p.pk }}"><button class="text-xs font-semibold text-red-600 hover:underline">Remove</button></form></span></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

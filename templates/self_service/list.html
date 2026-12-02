@@ -1,0 +1,28 @@
+{% extends "base/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb=title %}
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+  <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+    <h2 class="font-semibold text-gray-900"><i class="fas {{ icon }} text-blue-600 mr-2"></i>{{ title }}</h2>
+    {% if editable %}<a href="/me/{{ section }}/add/" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-plus mr-1"></i>Add</a>
+    {% else %}<a href="/me/{{ section }}/" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-semibold"><i class="fas fa-pen mr-1"></i>Edit under Family</a>{% endif %}
+  </div>
+  {% if rows %}
+  <div style="overflow-x:auto;">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50"><tr class="text-left text-xs text-gray-500 uppercase tracking-wide">{% for h in headers %}<th class="px-5 py-3 font-semibold whitespace-nowrap">{{ h }}</th>{% endfor %}{% if editable %}<th class="px-5 py-3"></th>{% endif %}</tr></thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for r in rows %}<tr class="hover:bg-gray-50">{% for c in r.cells %}<td class="px-5 py-3 {% if forloop.first %}font-semibold text-gray-900{% else %}text-gray-700{% endif %}">{{ c }}</td>{% endfor %}
+          {% if editable %}<td class="px-5 py-3 text-right"><a href="/me/{{ section }}/{{ r.pk }}/" class="text-blue-600 text-xs font-semibold hover:underline">Edit</a></td>{% endif %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center text-gray-400"><i class="fas {{ icon }} text-3xl mb-2 block"></i>Nothing added yet.{% if editable %} <a href="/me/{{ section }}/add/" class="text-blue-600">Add the first one</a>.{% endif %}</div>
+  {% endif %}
+  {% if note or edit_hint %}<p class="px-5 py-3 text-xs text-gray-500 bg-gray-50"><i class="fas fa-circle-info mr-1"></i>{{ note }} {{ edit_hint }}</p>{% endif %}
+</div>
+{% endblock %}

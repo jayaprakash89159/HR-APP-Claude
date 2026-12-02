@@ -12,7 +12,7 @@ DB_HOST = os.environ.get('DB_HOST', 'postgres')
 DB_PORT = os.environ.get('DB_PORT', '5432')
 DB_NAME = os.environ.get('DB_NAME', 'worksphere_hr')
 DB_USER = os.environ.get('DB_USER', 'worksphere')
-DB_PASSWORD = os.environ.get('DB_PASSWORD', 'worksphere123')
+DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
 
 MAX_WAIT = 300  # 5 minutes
 INTERVAL = 5

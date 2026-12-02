@@ -2,6 +2,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .env
+.env.*
+!.env.example
+nginx/certbot-www/
 *.log
 media/
 staticfiles/
@@ -13,3 +16,8 @@ mobile/build/
 mobile/.dart_tool/
 mobile/android/.gradle/
 mobile/ios/Pods/
+
+# Local scratch DB / sample data
+db.sqlite3
+nginx/lan-certs/
+backups/

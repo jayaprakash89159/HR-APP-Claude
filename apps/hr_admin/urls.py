@@ -1,12 +1,27 @@
 from django.urls import path
 from apps.dashboard import hr_views
-from . import views
+from apps.employees.request_inbox import inbox as request_inbox_view
+
+from . import approvers_views, attendance_rules_views, records_views, views
 
 app_name = 'hr_admin'
 
 urlpatterns = [
     path('',                                views.admin_dashboard,            name='admin_dashboard'),
+    path('requests/', request_inbox_view, name='request_inbox'),
+    path('records/',                        records_views.index,               name='records_index'),
+    path('records/<str:app_label>/<str:model_name>/',             records_views.list_view,   name='records_list'),
+    path('records/<str:app_label>/<str:model_name>/add/',         records_views.add_view,    name='records_add'),
+    path('records/<str:app_label>/<str:model_name>/export/',      records_views.export_view, name='records_export'),
+    path('records/<str:app_label>/<str:model_name>/<str:pk>/',    records_views.edit_view,   name='records_edit'),
+    path('records/<str:app_label>/<str:model_name>/<str:pk>/delete/', records_views.delete_view, name='records_delete'),
+    path('approvers/',                      approvers_views.approvers_page,    name='approvers'),
+    path('approvers/data/',                 approvers_views.approvers_data,    name='approvers_data'),
+    path('approvers/save/',                 approvers_views.approvers_save,    name='approvers_save'),
+    path('approvers/replace/',              approvers_views.approvers_replace, name='approvers_replace'),
+    path('approvers/export/',               approvers_views.approvers_export,  name='approvers_export'),
     path('approval-flow/',                  views.approval_flow_dashboard,    name='approval_flow_dashboard'),
+    path('employee-lifecycle/',             views.employee_lifecycle,         name='employee_lifecycle'),
 
     # Payroll management (inside admin portal only)
     path('payroll/',                        views.payroll_management,         name='payroll_management'),
@@ -31,6 +46,7 @@ urlpatterns = [
     path('employees/bulk-upload/template/', views.employee_csv_template,      name='employee_csv_template'),
     path('employees/<uuid:pk>/',            views.employee_detail,            name='employee_detail'),
     path('employees/<uuid:pk>/edit/',       views.employee_edit,              name='employee_edit'),
+    path('employees/<uuid:pk>/bank/<int:bank_id>/verify/', views.employee_bank_verify, name='employee_bank_verify'),
 
     # Departments
     path('departments/',                    views.department_list,            name='department_list'),
@@ -67,7 +83,10 @@ urlpatterns = [
     path('attendance/',                     views.attendance_list,            name='attendance_list'),
     path('attendance/approvals/',           views.attendance_approvals,       name='attendance_approvals'),
     path('attendance/<uuid:pk>/decide/',    views.attendance_approve_action,  name='attendance_approve_action'),
-    path('attendance/bulk-upload/',         views.attendance_bulk_upload,     name='attendance_bulk_upload'),
+    path('attendance/rules/',               attendance_rules_views.attendance_rules, name='attendance_rules'),
+    path('attendance/late/',                attendance_rules_views.late_arrivals,    name='late_arrivals'),
+    path('attendance/late/<uuid:pk>/',      attendance_rules_views.late_decide,      name='late_decide'),
+    path('attendance/bulk-upload/',        views.attendance_bulk_upload,     name='attendance_bulk_upload'),
     path('attendance/template/',            views.attendance_csv_template,    name='attendance_csv_template'),
 
     # Leaves

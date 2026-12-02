@@ -6,6 +6,7 @@
 <div class="space-y-5">
   <div class="flex gap-3 flex-wrap">
     <a href="{% url 'hr_admin:employee_edit' emp.id %}" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700"><i class="fas fa-pen mr-2"></i>Edit</a>
+    <a href="/manage/records/employees/employee/{{ emp.id }}/" class="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-list-ul mr-2"></i>All fields</a>
     <a href="{% url 'hr_admin:employee_list' %}" class="inline-flex items-center px-4 py-2 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-200"><i class="fas fa-arrow-left mr-2"></i>Back</a>
   </div>
 
@@ -67,6 +68,25 @@
           <div><p class="text-gray-400 text-xs">IFSC</p><p class="font-mono font-semibold mt-0.5">{{ bank.ifsc_code|default:"—" }}</p></div>
           <div><p class="text-gray-400 text-xs">Account Type</p><p class="font-semibold mt-0.5">{{ bank.account_type|default:"—" }}</p></div>
         </div>
+      </div>
+      {% endif %}
+
+      {% if pending_bank %}
+      <div class="bg-amber-50 rounded-xl shadow-sm border border-amber-200 p-6">
+        <h3 class="font-bold text-gray-900 mb-1 flex items-center gap-2"><i class="fas fa-exclamation-triangle text-amber-500"></i> Bank Change Pending Verification</h3>
+        <p class="text-xs text-gray-500 mb-4">Salary keeps going to the verified account above until this change is verified.</p>
+        <div class="grid grid-cols-2 gap-4 text-sm">
+          <div><p class="text-gray-400 text-xs">Bank</p><p class="font-semibold mt-0.5">{{ pending_bank.bank_name }}</p></div>
+          <div><p class="text-gray-400 text-xs">Account No</p><p class="font-mono font-semibold mt-0.5">{{ pending_bank.account_number }}</p></div>
+          <div><p class="text-gray-400 text-xs">IFSC</p><p class="font-mono font-semibold mt-0.5">{{ pending_bank.ifsc_code }}</p></div>
+        </div>
+        {% if can_verify_bank %}
+        <form method="post" action="{% url 'hr_admin:employee_bank_verify' emp.id pending_bank.id %}" class="mt-4 flex gap-2">
+          {% csrf_token %}
+          <button name="decision" value="approved" class="px-4 py-2 text-sm font-semibold rounded-lg bg-green-600 text-white">Verify</button>
+          <button name="decision" value="rejected" class="px-4 py-2 text-sm font-semibold rounded-lg bg-white border text-red-600">Reject</button>
+        </form>
+        {% endif %}
       </div>
       {% endif %}
     </div>

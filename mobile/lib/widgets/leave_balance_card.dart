@@ -10,9 +10,11 @@ class LeaveBalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final service = context.watch<LeaveService>();
-    if (service.balances.isEmpty && !service.isLoading) {
+    // Load once. Re-checking only `balances.isEmpty` re-fetched forever for
+    // employees with no balances (e.g. new joiners) and hit the API rate limit.
+    if (!service.hasLoaded && !service.isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && service.balances.isEmpty && !service.isLoading) service.load();
+        if (context.mounted && !service.hasLoaded && !service.isLoading) service.load();
       });
     }
     return Card(

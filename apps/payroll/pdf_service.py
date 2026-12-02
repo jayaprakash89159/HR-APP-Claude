@@ -1,12 +1,44 @@
 from io import BytesIO
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle, Paragraph
+
+
+def payslip_lines(payslip):
+    """Earning and deduction lines that add up exactly to gross and total deductions.
+
+    Fixed components are always shown; optional lines (overtime, arrears, bonus,
+    loan, advance, ...) only when non-zero so the payslip stays readable.
+    """
+    earnings = [
+        ('Basic', payslip.basic, True),
+        ('HRA', payslip.hra, True),
+        ('Special allowance', payslip.special_allowance, True),
+        ('Medical allowance', payslip.medical_allowance, False),
+        ('Conveyance', payslip.conveyance_allowance, False),
+        ('Overtime', payslip.overtime_amount, False),
+        ('Arrears', payslip.arrears, False),
+        ('Bonus', payslip.bonus, False),
+        ('Other earnings & reimbursements', payslip.other_earnings, False),
+    ]
+    deductions = [
+        ('Provident fund (PF)', payslip.pf_employee, True),
+        ('ESI', payslip.esi_employee, False),
+        ('Professional tax', payslip.professional_tax, True),
+        ('Income tax (TDS)', payslip.tds, True),
+        ('Labour welfare fund', payslip.lwf_employee, False),
+        ('Loan recovery', payslip.loan_deduction, False),
+        ('Salary advance recovery', payslip.advance_deduction, False),
+        ('Other deductions', payslip.other_deductions, False),
+    ]
+    keep = lambda rows: [(label, Decimal(amount or 0)) for label, amount, always in rows if always or Decimal(amount or 0)]
+    return keep(earnings), keep(deductions)
 
 
 def generate_payslip_pdf(payslip):
@@ -23,8 +55,9 @@ def generate_payslip_pdf(payslip):
     styles = getSampleStyleSheet()
     period = payslip.payroll_period
     employee = payslip.employee
+    company = getattr(settings, 'WORKSPHERE', {}).get('COMPANY_NAME') or 'WorkSphere HR'
     rows = [
-        ['WorkSphere HR', 'PAYSLIP'],
+        [company, 'PAYSLIP'],
         ['Employee', employee.get_full_name()],
         ['Employee code', employee.employee_code],
         ['Department', employee.department.name if employee.department_id else '-'],
@@ -32,7 +65,7 @@ def generate_payslip_pdf(payslip):
         ['Period', f'{period.year}-{period.month:02d}'],
         ['Payslip number', payslip.payslip_number],
     ]
-    story = [Paragraph('WorkSphere HR', styles['Title']), Paragraph('Monthly Salary Payslip', styles['Heading2']), Spacer(1, 6 * mm)]
+    story = [Paragraph(company, styles['Title']), Paragraph('Monthly Salary Payslip', styles['Heading2']), Spacer(1, 6 * mm)]
     info = Table(rows, colWidths=[48 * mm, 125 * mm])
     info.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#d1d5db')),
@@ -44,24 +77,11 @@ def generate_payslip_pdf(payslip):
     story.append(info)
     story.append(Spacer(1, 8 * mm))
 
-    earnings = [
-        ['Earnings', 'Amount'],
-        ['Basic', _money(payslip.basic)],
-        ['HRA', _money(payslip.hra)],
-        ['Special allowance', _money(payslip.special_allowance)],
-        ['Medical allowance', _money(payslip.medical_allowance)],
-        ['Conveyance', _money(payslip.conveyance_allowance)],
-        ['Gross earnings', _money(payslip.gross_earnings)],
-    ]
-    deductions = [
-        ['Deductions', 'Amount'],
-        ['LOP', _money(payslip.lop_amount)],
-        ['PF', _money(payslip.pf_employee)],
-        ['ESI', _money(payslip.esi_employee)],
-        ['Professional tax', _money(payslip.professional_tax)],
-        ['TDS', _money(payslip.tds)],
-        ['Total deductions', _money(payslip.total_deductions)],
-    ]
+    earnings, deductions = payslip_lines(payslip)
+    earnings = [['Earnings', 'Amount'], *[[label, _money(amount)] for label, amount in earnings],
+                ['Gross earnings', _money(payslip.gross_earnings)]]
+    deductions = [['Deductions', 'Amount'], *[[label, _money(amount)] for label, amount in deductions],
+                  ['Total deductions', _money(payslip.total_deductions)]]
     for data in (earnings, deductions):
         table = Table(data, colWidths=[48 * mm, 45 * mm])
         table.setStyle(TableStyle([

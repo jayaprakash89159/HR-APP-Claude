@@ -1,0 +1,36 @@
+{% extends "base/base.html" %}
+{% block title %}Resignation{% endblock %}
+{% block page_title %}Resignation{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb="Resignation" %}
+<div class="space-y-4" style="max-width:760px;">
+  {% if exit_case %}
+  <div class="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
+    <h2 class="font-semibold text-gray-900">Your resignation</h2>
+    <div class="grid gap-4" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+      <div><p class="text-xs font-semibold text-gray-500">Submitted</p><p class="text-sm text-gray-900">{{ exit_case.resignation_date|date:"d M Y" }}</p></div>
+      <div><p class="text-xs font-semibold text-gray-500">Requested last day</p><p class="text-sm text-gray-900">{{ exit_case.requested_last_working_day|date:"d M Y"|default:"—" }}</p></div>
+      <div><p class="text-xs font-semibold text-gray-500">Approved last day</p><p class="text-sm text-gray-900">{{ exit_case.approved_last_working_day|date:"d M Y"|default:"Not yet decided" }}</p></div>
+      <div><p class="text-xs font-semibold text-gray-500">Status</p><p class="text-sm font-semibold text-gray-900">{{ exit_case.get_status_display }}</p></div>
+    </div>
+    <p class="text-sm text-gray-700" style="white-space:pre-line;"><b>Reason:</b> {{ exit_case.reason }}</p>
+    {% if exit_case.status == 'initiated' %}
+    <form method="post" onsubmit="return confirm('Withdraw your resignation?')">{% csrf_token %}<input type="hidden" name="action" value="withdraw">
+      <button class="px-4 py-2.5 rounded-lg bg-red-50 text-red-700 text-sm font-semibold"><i class="fas fa-rotate-left mr-1"></i>Withdraw resignation</button></form>
+    <p class="text-xs text-gray-500">You can withdraw until HR starts processing your exit.</p>
+    {% else %}<p class="text-xs text-gray-500">HR is processing your exit. Speak to HR to change anything.</p>{% endif %}
+  </div>
+  {% else %}
+  <form method="post" class="bg-white border border-gray-200 rounded-xl p-5 space-y-4" novalidate>{% csrf_token %}
+    <h2 class="font-semibold text-gray-900">Submit resignation</h2>
+    <p class="text-sm text-gray-600">HR and your manager are notified. The standard notice period is {{ notice }} days; the suggested last day follows it, and you can change it. HR confirms the final last working day.</p>
+    {% for f in form %}
+    <div><label for="{{ f.id_for_label }}" class="block text-xs font-semibold text-gray-600 mb-1">{{ f.label }} <span class="text-red-500">*</span></label>{{ f }}
+      {% for e in f.errors %}<p class="text-xs text-red-600 mt-1">{{ e }}</p>{% endfor %}</div>
+    {% endfor %}
+    <button class="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold" onclick="return confirm('Submit your resignation to HR?')"><i class="fas fa-paper-plane mr-1"></i>Submit resignation</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

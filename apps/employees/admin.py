@@ -13,6 +13,8 @@ from apps.employees.models import (
     EmergencyContact,
     Location,
     EmployeeSkill,
+    EmployeeDocument, EmployeeExit, EmployeeFinalSettlement, EmployeeKYCCheck,
+    EmployeeMovement, EmployeeOffer, EmployeeOnboarding,
 )
 
 
@@ -76,3 +78,10 @@ admin.site.register(EmployeeFamily)
 admin.site.register(EmployeeEducation)
 admin.site.register(EmployeeExperience)
 admin.site.register(EmployeeSkill)
+admin.site.register(EmployeeOffer)
+admin.site.register(EmployeeOnboarding)
+admin.site.register(EmployeeKYCCheck)
+admin.site.register(EmployeeDocument)
+admin.site.register(EmployeeMovement)
+admin.site.register(EmployeeExit)
+admin.site.register(EmployeeFinalSettlement)

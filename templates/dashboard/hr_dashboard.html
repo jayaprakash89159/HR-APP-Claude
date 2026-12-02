@@ -1,156 +1,226 @@
 {% extends "base/base.html" %}
 {% block title %}HR Dashboard{% endblock %}
-{% block page_title %}HR Dashboard{% endblock %}
-{% block page_subtitle %}{{ today|date:"l, d F Y" }} &mdash; Overview{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}{{ today|date:"l, d F Y" }}{% endblock %}
+
+{% block extra_css %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Command-centre dashboard (design option D). Light and dark follow the app theme. */
+  :root{--d-panel:#FFFFFF;--d-line:#E2E8F0;--d-hover:#EEF2F8;--d-text:#0F172A;--d-muted:#5B6880;--d-soft:#334155;
+        --d-blue:#2457D6;--d-spark-blue:#2457D6;--d-green:#15803D;--d-ring:#22A06B;--d-red:#C53030;--d-amber:#7A4900;--d-amber-2:#8A5300;
+        --d-warn-bg:#FFF6E8;--d-warn-line:#F3D9AE;--d-chip:#EEF2F7;--d-chip-on-bg:#0F172A;--d-chip-on:#FFFFFF;--d-track:#E5EAF2;--d-grid:#EEF1F6;
+        --d-link:#2457D6;--d-ok-bg:#E3F7EE;--d-ok:#11704A;--d-ok-h:#CDEFDF;--d-no-bg:#FDECEC;--d-no:#A42828;--d-no-h:#F8D7D7;
+        --d-t-leave-bg:#FFF1DB;--d-t-leave:#8A5300;--d-t-att-bg:#E6EEFC;--d-t-att:#1E4BB8;--d-t-sw-bg:#EDEAFB;--d-t-sw:#4B3AA8;}
+  html[data-theme="dark"]{--d-panel:#121C30;--d-line:#1F2C46;--d-hover:#1A2742;--d-text:#E6ECF7;--d-muted:#93A1BC;--d-soft:#C3CDE0;
+        --d-blue:#3B76FF;--d-spark-blue:#5B8CFF;--d-green:#4FE0A5;--d-ring:#4FE0A5;--d-red:#FF8A8A;--d-amber:#FFD58F;--d-amber-2:#F5C77A;
+        --d-warn-bg:#2A2112;--d-warn-line:#5A4319;--d-chip:#18243C;--d-chip-on-bg:#E6ECF7;--d-chip-on:#0B1220;--d-track:#1F2C46;--d-grid:#1C2840;
+        --d-link:#8FB1FF;--d-ok-bg:#14392B;--d-ok:#6FF0B8;--d-ok-h:#185038;--d-no-bg:#3A1C22;--d-no:#FF9C9C;--d-no-h:#4D222A;
+        --d-t-leave-bg:#3A2C10;--d-t-leave:#FFD58F;--d-t-att-bg:#16274A;--d-t-att:#8FB1FF;--d-t-sw-bg:#2A1F48;--d-t-sw:#C4B2FF;}
+  .dd{font-family:Inter,system-ui,sans-serif;color:var(--d-text);display:flex;flex-direction:column;gap:18px;max-width:1400px;margin:0 auto;}
+  .dd h1,.dd h2{margin:0;}
+  .dd-num{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;font-variant-numeric:tabular-nums;}
+  .dd-panel{background:var(--d-panel);border:1px solid var(--d-line);border-radius:14px;padding:20px;min-width:0;}
+  .dd-grid{display:grid;gap:14px;}
+  .dd-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
+  .dd-row{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));}
+  .dd-wide{grid-column:span 2;}
+  @media (max-width:760px){.dd-wide{grid-column:auto;}}
+  .dd-kpi{display:flex;flex-direction:column;gap:6px;}
+  .dd-label{font-size:12px;color:var(--d-muted);}
+  .dd-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:9px;background:var(--d-blue);color:#fff;font-weight:600;font-size:13px;text-decoration:none;border:0;}
+  .dd-btn:hover{filter:brightness(1.08);}
+  .dd-btn:focus-visible,.dd-chip:focus-visible,.dd-act:focus-visible{outline:2px solid #8FB1FF;outline-offset:2px;}
+  .dd-chip{padding:5px 11px;border-radius:999px;background:var(--d-chip);color:var(--d-soft);font-size:12px;border:0;cursor:pointer;}
+  .dd-chip.on{background:var(--d-chip-on-bg);color:var(--d-chip-on);font-weight:600;}
+  .dd-table{width:100%;border-collapse:collapse;font-size:13px;min-width:560px;}
+  .dd-table th{padding:8px 6px;font-weight:500;color:var(--d-muted);text-align:left;}
+  .dd-table td{padding:10px 6px;border-top:1px solid var(--d-line);color:var(--d-soft);vertical-align:middle;}
+  .dd-table td.name{color:var(--d-text);font-weight:600;}
+  .dd-tag{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;margin-left:6px;}
+  .dd-tag.leave{background:var(--d-t-leave-bg);color:var(--d-t-leave);}.dd-tag.attendance{background:var(--d-t-att-bg);color:var(--d-t-att);}.dd-tag.swipe{background:var(--d-t-sw-bg);color:var(--d-t-sw);}
+  .dd-act{padding:6px 12px;border:0;border-radius:7px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;}
+  .dd-act.ok{background:var(--d-ok-bg);color:var(--d-ok);}.dd-act.ok:hover{background:var(--d-ok-h);}
+  .dd-act.no{background:var(--d-no-bg);color:var(--d-no);}.dd-act.no:hover{background:var(--d-no-h);}
+  .dd-act:disabled{opacity:.5;cursor:wait;}
+  .dd-empty{padding:28px;text-align:center;color:var(--d-muted);font-size:13px;}
+  .dd-kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;}
+  .dd-kv span:first-child{color:var(--d-muted);}
+  @media (prefers-reduced-motion:reduce){.dd *{transition:none!important;}}
+</style>
+{% endblock %}
 
 {% block content %}
-<div style="display:flex; flex-direction:column; gap:12px; height:100%; min-height:0;">
+<div class="dd">
 
-<!-- Stats Row -->
-<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; flex-shrink:0;">
-
-  <div style="background:#fff; border-radius:14px; padding:14px; border:1px solid #E2E8F0; display:flex; align-items:center; gap:14px;">
-    <div style="width:40px; height:40px; background:#DBEAFE; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#2563EB; font-size:18px; flex-shrink:0;">
-      <i class="fas fa-users"></i>
-    </div>
+  <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;">
     <div>
-      <div style="font-size:22px; font-weight:800; color:#0F172A; line-height:1.1;">{{ total_employees }}</div>
-      <div style="font-size:12px; color:#64748B; margin-top:2px;">Active Employees</div>
+      <h1 class="dd-num" style="font-size:28px;">Good {{ greeting|lower }}, {{ display_name }}</h1>
     </div>
-  </div>
-
-  <div style="background:#fff; border-radius:14px; padding:14px; border:1px solid #E2E8F0; display:flex; align-items:center; gap:14px;">
-    <div style="width:40px; height:40px; background:#D1FAE5; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#10B981; font-size:18px; flex-shrink:0;">
-      <i class="fas fa-circle-check"></i>
-    </div>
-    <div>
-      <div style="font-size:22px; font-weight:800; color:#0F172A; line-height:1.1;">{{ today_present }}</div>
-      <div style="font-size:12px; color:#64748B; margin-top:2px;">Present Today</div>
-      {% if total_employees %}<div style="font-size:11px; color:#10B981; margin-top:2px;"><i class="fas fa-arrow-up"></i> {{ attendance_rate }}% rate</div>{% endif %}
-    </div>
-  </div>
-
-  <div style="background:#fff; border-radius:14px; padding:14px; border:1px solid #E2E8F0; display:flex; align-items:center; gap:14px;">
-    <div style="width:40px; height:40px; background:#FEE2E2; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#EF4444; font-size:18px; flex-shrink:0;">
-      <i class="fas fa-circle-xmark"></i>
-    </div>
-    <div>
-      <div style="font-size:22px; font-weight:800; color:#0F172A; line-height:1.1;">{{ today_absent }}</div>
-      <div style="font-size:12px; color:#64748B; margin-top:2px;">Absent Today</div>
-    </div>
-  </div>
-
-  <div style="background:#fff; border-radius:14px; padding:14px; border:1px solid #E2E8F0; display:flex; align-items:center; gap:14px;">
-    <div style="width:40px; height:40px; background:#FEF3C7; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#F59E0B; font-size:18px; flex-shrink:0;">
-      <i class="fas fa-hourglass-half"></i>
-    </div>
-    <div>
-      <div style="font-size:22px; font-weight:800; color:#0F172A; line-height:1.1;">{{ pending_leaves }}</div>
-      <div style="font-size:12px; color:#64748B; margin-top:2px;">Pending Leave Requests</div>
-      {% if pending_leaves %}<a href="/leave/requests/" style="font-size:11px; color:#F59E0B; margin-top:2px; display:block; text-decoration:none;">Review now →</a>{% endif %}
-    </div>
-  </div>
-
-</div>
-
-<!-- Charts Row -->
-<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; flex:1; min-height:0;">
-
-  <!-- Attendance Trend -->
-  <div style="background:#fff; border-radius:14px; padding:14px; border:1px solid #E2E8F0; display:flex; flex-direction:column; min-height:0;">
-    <div style="font-size:13px; font-weight:700; color:#0F172A; margin-bottom:8px; flex-shrink:0;"><i class="fas fa-chart-line" style="color:#2563EB; margin-right:8px;"></i>7-Day Attendance Trend</div>
-    <div style="flex:1; min-height:0; position:relative;">
-      <canvas id="trendChart"></canvas>
-    </div>
-  </div>
-
-  <!-- Department Distribution -->
-  <div style="background:#fff; border-radius:14px; padding:14px; border:1px solid #E2E8F0; display:flex; flex-direction:column; min-height:0;">
-    <div style="font-size:13px; font-weight:700; color:#0F172A; margin-bottom:8px; flex-shrink:0;"><i class="fas fa-building" style="color:#8B5CF6; margin-right:8px;"></i>Employees by Department</div>
-    <div style="flex:1; min-height:0; position:relative;">
-      <canvas id="deptChart"></canvas>
-    </div>
-  </div>
-
-</div>
-
-<!-- Quick Actions -->
-<div style="background:#fff; border-radius:14px; padding:12px 14px; border:1px solid #E2E8F0; flex-shrink:0;">
-  <div style="font-size:12px; font-weight:700; color:#0F172A; margin-bottom:8px;"><i class="fas fa-bolt" style="color:#F59E0B; margin-right:8px;"></i>Quick Actions</div>
-  <div style="display:flex; flex-wrap:wrap; gap:8px;">
-    <a href="/employees/" style="display:inline-flex; align-items:center; gap:7px; padding:7px 14px; background:#EFF6FF; color:#2563EB; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #BFDBFE;">
-      <i class="fas fa-users"></i> Employee Directory
-    </a>
-    <a href="/leave/requests/" style="display:inline-flex; align-items:center; gap:7px; padding:7px 14px; background:#FEF3C7; color:#92400E; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #FDE68A;">
-      <i class="fas fa-check-double"></i> Leave Approvals
-    </a>
-    <a href="/payroll/" style="display:inline-flex; align-items:center; gap:7px; padding:7px 14px; background:#D1FAE5; color:#065F46; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #A7F3D0;">
-      <i class="fas fa-money-bill-wave"></i> Payroll Admin
-    </a>
-    <a href="/reports/" style="display:inline-flex; align-items:center; gap:7px; padding:7px 14px; background:#F3E8FF; color:#6B21A8; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #E9D5FF;">
-      <i class="fas fa-chart-bar"></i> Reports
-    </a>
-    <a href="/attendance/team/" style="display:inline-flex; align-items:center; gap:7px; padding:7px 14px; background:#FEE2E2; color:#991B1B; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #FCA5A5;">
-      <i class="fas fa-calendar-check"></i> Team Attendance
-    </a>
-    {% if user.is_admin_portal and user.is_staff %}
-    <a href="/manage/" style="display:inline-flex; align-items:center; gap:7px; padding:7px 14px; background:#F1F5F9; color:#475569; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #E2E8F0;">
-      <i class="fas fa-screwdriver-wrench"></i> Django Admin
-    </a>
+    {% if waiting %}
+    <a href="{{ review_url }}" class="dd-btn"><i class="fas fa-inbox"></i> Review {{ waiting }} approval{{ waiting|pluralize }}</a>
+    {% else %}
+    <span style="font-size:13px;color:var(--d-green);"><i class="fas fa-circle-check"></i> Nothing waiting for you</span>
     {% endif %}
-  </div>
-</div>
+  </header>
 
+  <!-- KPI cards with 7-day sparklines -->
+  <section class="dd-grid dd-kpis" aria-label="Key numbers">
+    <div class="dd-panel dd-kpi">
+      <span class="dd-label">Active employees</span>
+      <span class="dd-num" style="font-size:30px;">{{ total_employees }}</span>
+      <svg viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:24px;"><polyline points="{{ spark_employees }}" fill="none" style="stroke:var(--d-spark-blue)" stroke-width="2" vector-effect="non-scaling-stroke"></polyline></svg>
+    </div>
+    <div class="dd-panel dd-kpi">
+      <span class="dd-label">Present today</span>
+      <span class="dd-num" style="font-size:30px;color:var(--d-green);">{{ today_present }}</span>
+      <svg viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:24px;"><polyline points="{{ spark_present }}" fill="none" style="stroke:var(--d-ring)" stroke-width="2" vector-effect="non-scaling-stroke"></polyline></svg>
+    </div>
+    <div class="dd-panel dd-kpi">
+      <span class="dd-label">Absent today</span>
+      <span class="dd-num" style="font-size:30px;color:var(--d-red);">{{ today_absent }}</span>
+      <svg viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:24px;"><polyline points="{{ spark_absent }}" fill="none" style="stroke:var(--d-red)" stroke-width="2" vector-effect="non-scaling-stroke"></polyline></svg>
+    </div>
+    <a href="{{ review_url }}" class="dd-panel dd-kpi" style="background:var(--d-warn-bg);border-color:var(--d-warn-line);text-decoration:none;">
+      <span class="dd-label" style="color:var(--d-amber-2);">Waiting for you</span>
+      <span class="dd-num" id="waitingCount" style="font-size:30px;color:var(--d-amber);">{{ waiting }}</span>
+      <span style="font-size:12px;color:var(--d-amber-2);">{{ counts.leave }} leave · {{ counts.attendance }} punch{{ counts.attendance|pluralize:"es" }} · {{ counts.swipe }} missed</span>
+    </a>
+  </section>
+
+  <section class="dd-grid dd-row">
+    <!-- Approval inbox -->
+    <div class="dd-panel dd-wide" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 style="font-size:15px;font-weight:600;">Approval inbox</h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" role="group" aria-label="Filter inbox">
+          <button type="button" class="dd-chip on" data-filter="all">All</button>
+          <button type="button" class="dd-chip" data-filter="leave">Leave {{ counts.leave }}</button>
+          <button type="button" class="dd-chip" data-filter="attendance">Punches {{ counts.attendance }}</button>
+          <button type="button" class="dd-chip" data-filter="swipe">Missed {{ counts.swipe }}</button>
+        </div>
+      </div>
+      {% if inbox %}
+      <div style="overflow-x:auto;">
+        <table class="dd-table">
+          <thead><tr><th>Employee</th><th>Request</th><th>Stage</th><th style="text-align:right;">Action</th></tr></thead>
+          <tbody id="inboxBody">
+            {% for item in inbox %}
+            <tr data-kind="{{ item.kind }}" data-id="{{ item.id }}">
+              <td class="name">{{ item.name }}<span class="dd-tag {{ item.kind }}">{% if item.kind == 'leave' %}Leave{% elif item.kind == 'attendance' %}Punch{% else %}Missed{% endif %}</span></td>
+              <td>{{ item.detail }}</td>
+              <td style="white-space:nowrap;">{{ item.stage }}</td>
+              <td style="text-align:right;white-space:nowrap;">
+                {% if item.can_act %}
+                <button type="button" class="dd-act ok" data-decision="approved">Approve</button>
+                <button type="button" class="dd-act no" data-decision="rejected">Reject</button>
+                {% else %}<span style="color:var(--d-muted);font-size:12px;">View only</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+        <a href="/leave/requests/" style="color:var(--d-link);">All leave requests →</a>
+        <a href="/manage/attendance/approvals/" style="color:var(--d-link);">All punches →</a>
+      </div>
+      {% else %}
+      <div class="dd-empty"><i class="fas fa-circle-check" style="font-size:28px;color:var(--d-green);display:block;margin-bottom:8px;"></i>You're all caught up. Nothing is waiting for your approval.</div>
+      {% endif %}
+    </div>
+
+    <!-- Attendance ring -->
+    <div class="dd-panel" style="display:flex;flex-direction:column;align-items:center;gap:10px;">
+      <h2 style="align-self:flex-start;font-size:15px;font-weight:600;">Attendance today</h2>
+      <svg viewBox="0 0 160 160" role="img" aria-label="{{ attendance_rate }} percent present, {{ today_present }} of {{ total_employees }}" style="width:150px;height:150px;">
+        <circle cx="80" cy="80" r="64" fill="none" style="stroke:var(--d-track)" stroke-width="14"></circle>
+        <circle cx="80" cy="80" r="64" fill="none" style="stroke:var(--d-ring)" stroke-width="14" stroke-linecap="round" stroke-dasharray="{{ ring_dash }} 402" transform="rotate(-90 80 80)"></circle>
+        <text x="80" y="82" text-anchor="middle" font-size="28" font-weight="700" style="fill:var(--d-text)">{{ attendance_rate|floatformat:0 }}%</text>
+        <text x="80" y="103" text-anchor="middle" font-size="12" style="fill:var(--d-muted)">{{ today_present }} of {{ total_employees }}</text>
+      </svg>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;font-size:12px;color:var(--d-muted);width:100%;">
+        <span>Late <b style="color:var(--d-text);">{{ late_today }}</b></span>
+        <span>On leave <b style="color:var(--d-text);">{{ on_leave }}</b></span>
+        <span>No punch <b style="color:var(--d-red);">{{ no_punch }}</b></span>
+        <span>Awaiting approval <b style="color:var(--d-amber);">{{ pending_today }}</b></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="dd-grid dd-row">
+    <!-- 30-day attendance rate -->
+    <div class="dd-panel dd-wide" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 style="font-size:15px;font-weight:600;">Attendance rate, last 30 days</h2>
+        {% if rate_chart %}<span style="font-size:12px;color:var(--d-muted);">Average {{ rate_chart.avg }}% over {{ rate_chart.days }} working days</span>{% endif %}
+      </div>
+      {% if rate_chart %}
+      <svg viewBox="-40 0 690 160" role="img" aria-label="Attendance rate per working day, latest {{ rate_chart.last }} percent, average {{ rate_chart.avg }} percent" style="width:100%;height:auto;">
+        <line x1="0" y1="14" x2="640" y2="14" style="stroke:var(--d-grid)"></line>
+        <line x1="0" y1="72" x2="640" y2="72" style="stroke:var(--d-grid)"></line>
+        <line x1="0" y1="130" x2="640" y2="130" style="stroke:var(--d-grid)"></line>
+        <text x="-8" y="18" text-anchor="end" font-size="11" style="fill:var(--d-muted)">{{ rate_chart.hi }}</text>
+        <text x="-8" y="134" text-anchor="end" font-size="11" style="fill:var(--d-muted)">{{ rate_chart.lo }}</text>
+        <path d="{{ rate_chart.area }}" style="fill:var(--d-spark-blue)" fill-opacity="0.16"></path>
+        <polyline points="{{ rate_chart.line }}" fill="none" style="stroke:var(--d-spark-blue)" stroke-width="2.5" stroke-linejoin="round"></polyline>
+        <circle cx="{{ rate_chart.last_x }}" cy="{{ rate_chart.last_y }}" r="4.5" style="fill:var(--d-spark-blue)"></circle>
+        <text x="0" y="152" font-size="11" style="fill:var(--d-muted)">{{ rate_chart.first }}</text>
+        <text x="640" y="152" text-anchor="end" font-size="11" style="fill:var(--d-text)">Latest {{ rate_chart.last }}%</text>
+      </svg>
+      {% else %}
+      <div class="dd-empty">The chart appears once there are at least two days of approved attendance.</div>
+      {% endif %}
+    </div>
+
+    <!-- Payroll -->
+    <div class="dd-panel" style="display:flex;flex-direction:column;gap:12px;">
+      <h2 style="font-size:15px;font-weight:600;">{{ payroll.name }} payroll</h2>
+      <div class="dd-kv"><span>Status</span><span style="font-weight:600;color:{% if payroll.tone == 'warn' %}var(--d-amber){% elif payroll.tone == 'ok' %}var(--d-green){% else %}var(--d-text){% endif %};">{{ payroll.status }}</span></div>
+      {% if payroll.blocked %}<div class="dd-kv"><span>Pending in period</span><span>{{ payroll.blocked }} item{{ payroll.blocked|pluralize }}</span></div>{% endif %}
+      <div class="dd-kv"><span>Cut-off</span><span>{% if payroll.cutoff %}{{ payroll.cutoff|date:"d M" }}{% else %}—{% endif %}</span></div>
+      <div class="dd-kv"><span>Last net payout</span><span>{% if payroll.last_net is not None %}₹{{ payroll.last_net|floatformat:"0g" }}{% else %}—{% endif %}</span></div>
+      {% if payroll.last_name %}<div style="font-size:11.5px;color:var(--d-muted);margin-top:-6px;text-align:right;">{{ payroll.last_name }}</div>{% endif %}
+      <a href="/manage/payroll/periods/" style="margin-top:auto;padding:10px;text-align:center;border-radius:9px;background:var(--d-hover);color:var(--d-text);font-weight:600;font-size:13px;text-decoration:none;">Open payroll</a>
+    </div>
+  </section>
 </div>
 
 <script>
-// Attendance Trend Chart
-const trendCtx = document.getElementById('trendChart').getContext('2d');
-new Chart(trendCtx, {
-    type: 'line',
-    data: {
-        labels: {{ trend_labels|safe }},
-        datasets: [
-            {
-                label: 'Present',
-                data: {{ trend_present|safe }},
-                borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,.1)',
-                tension: 0.4, fill: true, pointRadius: 4,
-            },
-            {
-                label: 'Absent',
-                data: {{ trend_absent|safe }},
-                borderColor: '#EF4444', backgroundColor: 'rgba(239,68,68,.05)',
-                tension: 0.4, fill: false, pointRadius: 4,
-            }
-        ]
-    },
-    options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
-        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
-    }
-});
-
-// Department Chart
-{% if dept_labels %}
-const deptCtx = document.getElementById('deptChart').getContext('2d');
-new Chart(deptCtx, {
-    type: 'doughnut',
-    data: {
-        labels: {{ dept_labels|safe }},
-        datasets: [{
-            data: {{ dept_data|safe }},
-            backgroundColor: ['#2563EB','#10B981','#F59E0B','#EF4444','#8B5CF6','#06B6D4','#EC4899','#14B8A6'],
-        }]
-    },
-    options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
-    }
-});
-{% else %}
-document.getElementById('deptChart').parentElement.innerHTML += '<p style="color:#94A3B8;font-size:13px;text-align:center;margin-top:20px;">No department data yet</p>';
-{% endif %}
+(function(){
+  const csrf=document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('csrftoken='))?.split('=')[1]||'';
+  const body=document.getElementById('inboxBody');
+  // Filter chips
+  document.querySelectorAll('.dd-chip').forEach(chip=>chip.addEventListener('click',()=>{
+    document.querySelectorAll('.dd-chip').forEach(c=>c.classList.toggle('on',c===chip));
+    const f=chip.dataset.filter;
+    body?.querySelectorAll('tr').forEach(tr=>{tr.hidden=!(f==='all'||tr.dataset.kind===f);});
+  }));
+  // Approve / reject in place, using the same endpoints as the approval pages.
+  function request(kind,id,decision){
+    if(kind==='leave')return fetch(`/api/v1/leave/applications/${id}/`,{method:'PATCH',credentials:'include',
+      headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({status:decision,remarks:''})});
+    const url=kind==='attendance'?`/api/v1/attendance/${id}/approve/`:`/api/v1/workflow/swipe-requests/${id}/decision/`;
+    return fetch(url,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},
+      body:JSON.stringify({decision})});
+  }
+  body?.addEventListener('click',async ev=>{
+    const btn=ev.target.closest('.dd-act'); if(!btn)return;
+    const tr=btn.closest('tr'); const buttons=tr.querySelectorAll('.dd-act');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      const r=await request(tr.dataset.kind,tr.dataset.id,btn.dataset.decision);
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.error||d.detail||'Could not save the decision');
+      const forwarded=(d.status==='pending')||(d.data&&d.data.approval_status==='pending');
+      const who=tr.querySelector('td.name').firstChild.textContent.trim();
+      showToast(btn.dataset.decision==='rejected'?`Rejected for ${who}`:forwarded?`Approved for ${who}, sent to the next approver`:`Approved for ${who}`,'success');
+      tr.remove();
+      const w=document.getElementById('waitingCount'); if(w)w.textContent=Math.max(0,parseInt(w.textContent,10)-1);
+      if(!body.querySelector('tr'))body.closest('div').outerHTML='<div class="dd-empty"><i class="fas fa-circle-check" style="font-size:28px;color:var(--d-green);display:block;margin-bottom:8px;"></i>You\'re all caught up.</div>';
+    }catch(err){showToast(err.message,'error');buttons.forEach(b=>b.disabled=false);}
+  });
+})();
 </script>
 {% endblock %}

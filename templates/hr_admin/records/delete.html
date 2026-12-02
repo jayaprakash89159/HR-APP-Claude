@@ -1,0 +1,36 @@
+{% extends "base/base.html" %}
+{% block title %}Delete {{ entry.title|lower }}{% endblock %}
+{% block page_title %}Delete {% if bulk %}{{ objects|length }} {{ entry.title|lower }}{% else %}{{ verbose|lower }}{% endif %}{% endblock %}
+{% block page_subtitle %}{{ section.title }} · {{ entry.title }}{% endblock %}
+
+{% block content %}
+<div class="bg-white border border-gray-200 rounded-xl p-6 space-y-4" style="max-width:720px;">
+  {% if summary.blocked %}
+  <div class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+    <p class="font-semibold mb-1"><i class="fas fa-lock mr-1"></i>This cannot be deleted while other records still use it:</p>
+    <ul class="list-disc ml-5">{% for name, n in summary.blocked %}<li>{{ n }} × {{ name }}</li>{% endfor %}</ul>
+    <p class="mt-2">Remove or reassign those first, or mark this record inactive instead.</p>
+  </div>
+  <a href="{{ list_url }}" class="inline-block px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-semibold">Back</a>
+  {% else %}
+  <p class="text-sm text-gray-800">You are about to delete:</p>
+  <ul class="text-sm text-gray-800 list-disc ml-5">{% for o in objects|slice:":10" %}<li>{{ o }}</li>{% endfor %}{% if objects|length > 10 %}<li>and {{ objects|length|add:"-10" }} more</li>{% endif %}</ul>
+  {% if summary.cascade %}
+  <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded-lg px-4 py-3">
+    <p class="font-semibold mb-1">This also deletes:</p>
+    <ul class="list-disc ml-5">{% for name, n in summary.cascade %}<li>{{ n }} × {{ name }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <p class="text-sm text-red-700 font-semibold">This cannot be undone.</p>
+  <form method="post" class="flex flex-wrap gap-2">
+    {% csrf_token %}
+    {% if bulk %}
+    <input type="hidden" name="action" value="delete_selected"><input type="hidden" name="confirm" value="yes">
+    {% for id in ids %}<input type="hidden" name="ids" value="{{ id }}">{% endfor %}
+    {% endif %}
+    <button type="submit" class="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold"><i class="fas fa-trash mr-1"></i>Yes, delete</button>
+    <a href="{{ list_url }}" class="px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-semibold">Cancel</a>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

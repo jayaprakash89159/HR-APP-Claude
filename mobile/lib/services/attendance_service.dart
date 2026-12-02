@@ -1,9 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:camera/camera.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'api_service.dart';
 
@@ -57,10 +55,14 @@ class AttendanceService extends ChangeNotifier {
   }
 
   // ===== Camera / Selfie =====
-  Future<File?> captureSelfie(BuildContext context) async {
+  // Returns the photo, or null if the user tapped Skip. Throws a
+  // [SelfieUnavailable] with a readable reason when the camera can't be opened
+  // (permission denied, no camera, or a browser page not served over HTTPS),
+  // so clock-in doesn't silently go through without a photo.
+  Future<XFile?> captureSelfie(BuildContext context) async {
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty) return null;
+      if (cameras.isEmpty) throw const SelfieUnavailable('No camera found on this device.');
 
       // Find front camera
       final frontCamera = cameras.firstWhere(
@@ -71,7 +73,7 @@ class AttendanceService extends ChangeNotifier {
       final controller = CameraController(frontCamera, ResolutionPreset.medium);
       await controller.initialize();
 
-      File? selfieFile;
+      XFile? selfieFile;
 
       await showModalBottomSheet(
         context: context,
@@ -89,8 +91,16 @@ class AttendanceService extends ChangeNotifier {
 
       await controller.dispose();
       return selfieFile;
+    } on SelfieUnavailable {
+      rethrow;
+    } on CameraException catch (e) {
+      final denied = e.code.contains('Denied') || e.code.contains('denied') || e.code == 'NotAllowedError';
+      throw SelfieUnavailable(denied
+          ? 'Camera permission was denied. Allow camera access for this site/app and try again.'
+          : 'Could not open the camera (${e.description ?? e.code}). '
+            'In a browser the camera only works over HTTPS.');
     } catch (e) {
-      return null;
+      throw SelfieUnavailable('Could not open the camera: $e');
     }
   }
 
@@ -109,7 +119,7 @@ class AttendanceService extends ChangeNotifier {
       }
 
       // Capture selfie
-      File? selfie;
+      XFile? selfie;
       if (context.mounted) {
         selfie = await captureSelfie(context);
       }
@@ -138,6 +148,10 @@ class AttendanceService extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+    } on SelfieUnavailable catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -161,7 +175,7 @@ class AttendanceService extends ChangeNotifier {
         address = await getAddressFromPosition(position);
       }
 
-      File? selfie;
+      XFile? selfie;
       if (context.mounted) {
         selfie = await captureSelfie(context);
       }
@@ -188,6 +202,10 @@ class AttendanceService extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+    } on SelfieUnavailable catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -221,10 +239,17 @@ class AttendanceService extends ChangeNotifier {
   }
 }
 
+class SelfieUnavailable implements Exception {
+  final String message;
+  const SelfieUnavailable(this.message);
+  @override
+  String toString() => message;
+}
+
 // ===== Selfie Capture Widget =====
 class _SelfieCapture extends StatelessWidget {
   final CameraController controller;
-  final Function(File) onCapture;
+  final void Function(XFile) onCapture;
   final VoidCallback onCancel;
 
   const _SelfieCapture({
@@ -279,7 +304,7 @@ class _SelfieCapture extends StatelessWidget {
                 onTap: () async {
                   try {
                     final image = await controller.takePicture();
-                    onCapture(File(image.path));
+                    onCapture(image);
                   } catch (_) { onCancel(); }
                 },
                 child: Container(

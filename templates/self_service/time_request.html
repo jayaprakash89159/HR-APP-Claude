@@ -1,0 +1,36 @@
+{% extends "base/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ intro }}{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-4"><a href="{% if section_label == 'Leave' %}/leave/{% else %}/attendance/{% endif %}" class="text-blue-600 hover:underline">{{ section_label|default:"Time" }}</a><span>/</span><span class="text-gray-700 font-semibold">{{ title }}</span></div>
+<div class="grid gap-4 items-start" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));">
+  <form method="post" class="bg-white border border-gray-200 rounded-xl p-5 space-y-4" novalidate>{% csrf_token %}
+    <h2 class="font-semibold text-gray-900">New {{ title|lower }} request</h2>
+    {% if extra %}<p class="text-sm bg-blue-50 text-blue-800 rounded-lg px-4 py-3"><i class="fas fa-circle-info mr-1"></i>{{ extra }}</p>{% endif %}
+    {% if form.non_field_errors %}<p class="text-sm bg-red-50 text-red-700 rounded-lg px-4 py-3">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    <div class="grid gap-4" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr));">
+      {% for f in form %}
+      <div {% if f.field.widget.attrs.rows %}style="grid-column:1/-1;"{% endif %}>
+        <label for="{{ f.id_for_label }}" class="block text-xs font-semibold text-gray-600 mb-1">{{ f.label }}{% if f.field.required %} <span class="text-red-500">*</span>{% endif %}</label>
+        {{ f }}
+        {% if f.help_text %}<p class="text-xs text-gray-500 mt-1">{{ f.help_text }}</p>{% endif %}
+        {% for e in f.errors %}<p class="text-xs text-red-600 mt-1">{{ e }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    <button class="px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-paper-plane mr-1"></i>Submit</button>
+  </form>
+  <div id="mine" class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-5 py-4 border-b border-gray-100 flex justify-between items-center"><h2 class="font-semibold text-gray-900">My {{ title|lower }} requests</h2><a href="/me/requests/" class="text-xs text-blue-600">All requests →</a></div>
+    <ul class="divide-y divide-gray-100 text-sm">
+      {% for i in items %}<li class="px-5 py-3 flex justify-between items-start gap-3"><span class="text-gray-800">{{ i.detail }}<span class="block text-xs text-gray-500">Raised {{ i.when|date:"d M Y" }}</span></span>
+        <span class="flex items-center gap-2">
+          <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold capitalize {% if i.status == 'approved' %}bg-green-100 text-green-700{% elif i.status == 'rejected' %}bg-red-100 text-red-700{% elif i.status == 'pending' %}bg-yellow-100 text-yellow-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ i.status }}</span>
+          {% if cancellable and i.cancel %}<form method="post" onsubmit="return confirm('Cancel this request?')">{% csrf_token %}<input type="hidden" name="cancel" value="{{ i.cancel }}"><button class="text-xs font-semibold text-red-600 hover:underline">Cancel</button></form>{% endif %}
+        </span></li>
+      {% empty %}<li class="px-5 py-10 text-center text-gray-400">No requests yet.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

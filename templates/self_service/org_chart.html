@@ -1,0 +1,47 @@
+{% extends "base/base.html" %}
+{% block title %}Organisation Chart{% endblock %}
+{% block page_title %}Organisation Chart{% endblock %}
+{% block page_subtitle %}Your reporting line{% endblock %}
+{% block extra_css %}
+<style>
+  .oc-card{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;min-width:220px;max-width:280px}
+  .oc-av{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+  .oc-line{width:2px;height:22px;margin:0 auto}
+</style>
+{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb="Organisation Chart" %}
+<div class="flex flex-wrap gap-2 mb-4 text-sm">
+  <a href="/me/org-chart/" class="px-3 py-1.5 rounded-full bg-blue-600 text-white">My reporting line</a>
+  <a href="/me/org-chart/?view=company" class="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-700">Company view</a>
+</div>
+<div class="bg-white border border-gray-200 rounded-xl p-6 flex flex-col items-center" style="overflow-x:auto;">
+  {% for m in chain %}
+  <div class="oc-card bg-gray-50 border border-gray-200">
+    <span class="oc-av bg-gray-100 text-gray-700">{{ m.first_name|first|upper }}{{ m.last_name|first|upper }}</span>
+    <span class="min-w-0"><b class="block text-sm text-gray-900 truncate">{{ m.get_full_name }}</b><span class="block text-xs text-gray-500 truncate">{{ m.designation.name|default:"" }}</span></span>
+  </div>
+  <div class="oc-line bg-gray-200"></div>
+  {% empty %}<p class="text-xs text-gray-500 mb-2">You do not have a reporting manager on record.</p>
+  {% endfor %}
+  <div class="oc-card bg-blue-50 border border-blue-200">
+    <span class="oc-av bg-blue-600 text-white">{{ emp.first_name|first|upper }}{{ emp.last_name|first|upper }}</span>
+    <span class="min-w-0"><b class="block text-sm text-gray-900 truncate">{{ emp.get_full_name }} <span class="text-xs text-blue-600">(you)</span></b><span class="block text-xs text-gray-500 truncate">{{ emp.designation.name|default:"" }}</span></span>
+  </div>
+  {% if reports %}
+  <div class="oc-line bg-gray-200"></div>
+  <p class="text-xs font-semibold text-gray-500 mb-2">Reports to you ({{ reports|length }})</p>
+  <div class="flex flex-wrap justify-center gap-3">
+    {% for r in reports %}<div class="oc-card bg-gray-50 border border-gray-200"><span class="oc-av bg-gray-100 text-gray-700">{{ r.first_name|first|upper }}{{ r.last_name|first|upper }}</span><span class="min-w-0"><b class="block text-sm text-gray-900 truncate">{{ r.get_full_name }}</b><span class="block text-xs text-gray-500 truncate">{{ r.designation.name|default:"" }}</span></span></div>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% if peers %}
+<div class="bg-white border border-gray-200 rounded-xl p-5 mt-4">
+  <h2 class="text-sm font-semibold text-gray-900 mb-3">Your team ({{ peers|length }} colleague{{ peers|length|pluralize }} with the same manager)</h2>
+  <div class="flex flex-wrap gap-3">
+    {% for p in peers %}<div class="oc-card bg-gray-50 border border-gray-200"><span class="oc-av bg-gray-100 text-gray-700">{{ p.first_name|first|upper }}{{ p.last_name|first|upper }}</span><span class="min-w-0"><b class="block text-sm text-gray-900 truncate">{{ p.get_full_name }}</b><span class="block text-xs text-gray-500 truncate">{{ p.designation.name|default:"" }}</span></span></div>{% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb=crumb %}
+<form method="post" class="bg-white border border-gray-200 rounded-xl p-5 space-y-4" style="max-width:900px;" novalidate>
+  {% csrf_token %}
+  {% if note %}<p class="text-sm bg-blue-50 text-blue-800 rounded-lg px-4 py-3"><i class="fas fa-circle-info mr-1"></i>{{ note }}</p>{% endif %}
+  {% if form.non_field_errors %}<p class="text-sm bg-red-50 text-red-700 rounded-lg px-4 py-3">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+  <div class="grid gap-4" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr));">
+    {% for f in form %}
+    {% if f.field.widget.input_type == 'checkbox' %}
+    <div class="flex items-start gap-2 pt-6">{{ f }}<label for="{{ f.id_for_label }}" class="text-sm text-gray-800">{{ f.label }}</label></div>
+    {% else %}
+    <div {% if f.field.widget.attrs.rows %}style="grid-column:1/-1;"{% endif %}>
+      <label for="{{ f.id_for_label }}" class="block text-xs font-semibold text-gray-600 mb-1">{{ f.label }}{% if f.field.required %} <span class="text-red-500">*</span>{% endif %}</label>
+      {{ f }}
+      {% if f.help_text %}<p class="text-xs text-gray-500 mt-1">{{ f.help_text }}</p>{% endif %}
+      {% for e in f.errors %}<p class="text-xs text-red-600 mt-1">{{ e }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  <div class="flex flex-wrap items-center gap-2 pt-2">
+    <button type="submit" class="px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-check mr-1"></i>Save</button>
+    <a href="{{ back }}" class="px-4 py-2.5 rounded-lg text-gray-600 text-sm font-semibold">Cancel</a>
+    {% if can_delete %}<span style="flex:1"></span>
+    <button type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Remove this entry?')" class="px-4 py-2.5 rounded-lg bg-red-50 text-red-700 text-sm font-semibold"><i class="fas fa-trash mr-1"></i>Remove</button>{% endif %}
+  </div>
+</form>
+{% endblock %}

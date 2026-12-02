@@ -5,6 +5,12 @@ import 'package:provider/provider.dart';
 import '../services/payslip_service.dart';
 import '../utils/app_theme.dart';
 
+/// The API sends money as exact decimal strings ("12345.60"); format for display.
+String formatRupees(dynamic value) =>
+    '₹${NumberFormat('#,##0.00').format(num.tryParse(value?.toString() ?? '') ?? 0)}';
+
+bool _nonZero(dynamic value) => (num.tryParse(value?.toString() ?? '') ?? 0) != 0;
+
 class PayslipScreen extends StatefulWidget {
   const PayslipScreen({super.key});
 
@@ -60,7 +66,7 @@ class _PayslipTile extends StatelessWidget {
         subtitle: Text('${payslip['payslip_number'] ?? ''}\n${status.toUpperCase()}'),
         isThreeLine: true,
         trailing: Text(
-          '₹${NumberFormat('#,##0.00').format(payslip['net_salary'] ?? 0)}',
+          formatRupees(payslip['net_salary']),
           style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.secondary),
         ),
         onTap: () => _showDetail(context, payslip['id'].toString()),
@@ -88,15 +94,27 @@ class _PayslipDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final period = Map<String, dynamic>.from(detail['period'] ?? {});
+    // Same lines as the PDF: fixed components always, optional ones when non-zero,
+    // so the lines add up to gross and total deductions.
     final rows = <String, dynamic>{
       'Basic': detail['basic'],
       'HRA': detail['hra'],
       'Special allowance': detail['special_allowance'],
+      if (_nonZero(detail['medical_allowance'])) 'Medical allowance': detail['medical_allowance'],
+      if (_nonZero(detail['conveyance_allowance'])) 'Conveyance': detail['conveyance_allowance'],
+      if (_nonZero(detail['overtime_amount'])) 'Overtime': detail['overtime_amount'],
+      if (_nonZero(detail['arrears'])) 'Arrears': detail['arrears'],
+      if (_nonZero(detail['bonus'])) 'Bonus': detail['bonus'],
+      if (_nonZero(detail['other_earnings'])) 'Other earnings': detail['other_earnings'],
       'Gross earnings': detail['gross_earnings'],
       'PF': detail['pf_employee'],
-      'ESI': detail['esi_employee'],
+      if (_nonZero(detail['esi_employee'])) 'ESI': detail['esi_employee'],
       'Professional tax': detail['professional_tax'],
       'TDS': detail['tds'],
+      if (_nonZero(detail['lwf_employee'])) 'LWF': detail['lwf_employee'],
+      if (_nonZero(detail['loan_deduction'])) 'Loan recovery': detail['loan_deduction'],
+      if (_nonZero(detail['advance_deduction'])) 'Advance recovery': detail['advance_deduction'],
+      if (_nonZero(detail['other_deductions'])) 'Other deductions': detail['other_deductions'],
       'Total deductions': detail['total_deductions'],
       'Net salary': detail['net_salary'],
     };
@@ -113,7 +131,7 @@ class _PayslipDetail extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                     Text(row.key),
-                    Text('₹${NumberFormat('#,##0.00').format(row.value ?? 0)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(formatRupees(row.value), style: const TextStyle(fontWeight: FontWeight.w600)),
                   ]),
                 )),
             const SizedBox(height: 12),

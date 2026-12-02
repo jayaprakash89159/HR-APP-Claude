@@ -63,7 +63,17 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:#F8FAFC;display:grid;
 @keyframes spin{to{transform:rotate(360deg)}}
 /* Responsive */
 @media(max-width:768px){body{grid-template-columns:1fr}.left{display:none}.right{padding:32px}}
+html[data-theme="dark"] body{background:#0B1220}
+html[data-theme="dark"] :is(.form-title,.form-label,.demo-name){color:#E6ECF7}
+html[data-theme="dark"] :is(.form-sub,.remember,.demo-pass){color:#93A1BC}
+html[data-theme="dark"] :is(.demo-email,.footer,.divider span,.input-icon){color:#7D8BA6}
+html[data-theme="dark"] .form-input{background:#16223A!important;border-color:#2A3A5C!important;color:#E6ECF7!important}
+html[data-theme="dark"] .divider::before,html[data-theme="dark"] .divider::after{background:#1F2C46}
+html[data-theme="dark"] .demo-box{background:rgba(59,118,255,.12);border-color:rgba(127,168,255,.25)}
+html[data-theme="dark"] :is(.demo-title,.forgot){color:#8FB1FF}
+html[data-theme="dark"] .alert{background:rgba(255,107,107,.15);color:#FFB0B0}
 </style>
+<script>try{if(localStorage.getItem('ws-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
 </head>
 <body>
 

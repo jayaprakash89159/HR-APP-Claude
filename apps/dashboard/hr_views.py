@@ -60,7 +60,7 @@ def hr_users(request):
 def hr_all_attendance(request):
     from apps.attendance.models import Attendance
     from apps.employees.models import Department
-    today = timezone.now().date()
+    today = timezone.localdate()
     date_from = request.GET.get('date_from', (today - timezone.timedelta(days=6)).isoformat())
     date_to = request.GET.get('date_to', today.isoformat())
     dept_id = request.GET.get('department', '')
@@ -134,11 +134,9 @@ def hr_salary_structures(request):
 
 @admin_required
 def hr_payslips(request):
-    try:
-        from apps.payroll.models import Payslip
-        payslips = Payslip.objects.select_related('employee', 'payroll_run').order_by('-payroll_run__year', '-payroll_run__month')[:200]
-    except Exception:
-        payslips = []
+    from apps.payroll.models import PayslipRecord
+    payslips = PayslipRecord.objects.select_related('employee', 'payroll_period').order_by(
+        '-payroll_period__year', '-payroll_period__month', 'employee__first_name')[:200]
     return render(request, 'hr/payslips.html', {'payslips': payslips})
 
 

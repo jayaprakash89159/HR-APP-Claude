@@ -6,16 +6,16 @@
 {% block content %}
 <div class="space-y-6">
 
-    <!-- Sub-nav -->
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button onclick="showSection('summary')" id="btn-summary" class="pay-btn active px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg">Summary</button>
-        <button onclick="showSection('payslips')" id="btn-payslips" class="pay-btn px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg">Payslips</button>
-        <button onclick="showSection('periods')" id="btn-periods" class="pay-btn px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg">Payroll Periods</button>
-        <a href="/reports/payroll/" class="px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50">Payroll Reports</a>
-        <a href="/manage/payroll/components/" class="px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-sliders-h mr-1"></i>Salary Components</a>
-        <a href="/manage/payroll/structures/" class="px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-layer-group mr-1"></i>Salary Structures</a>
-        <a href="/manage/payroll/employee-salaries/" class="px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-user-tag mr-1"></i>Employee Salaries</a>
-        <a href="/manage/payroll/periods/" class="px-4 py-2 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-calendar-alt mr-1"></i>Payroll Periods</a>
+    <!-- Payroll workspace navigation. Detailed destinations are also available in the sidebar. -->
+    <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
+        <button onclick="showSection('summary')" id="btn-summary" class="pay-btn active px-3 py-3 bg-blue-600 text-white text-sm font-semibold rounded-lg"><i class="fas fa-gauge-high block mb-1"></i>Summary</button>
+        <button onclick="showSection('periods')" id="btn-periods" class="pay-btn px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg"><i class="fas fa-play-circle block mb-1"></i>Run Payroll</button>
+        <button onclick="showSection('payslips')" id="btn-payslips" class="pay-btn px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg"><i class="fas fa-file-invoice-dollar block mb-1"></i>Payslips</button>
+        <a href="/manage/payroll/periods/" class="px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-calendar-alt block mb-1"></i>Payroll Periods</a>
+        <a href="/reports/payroll/" class="px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-chart-line block mb-1"></i>Payroll Reports</a>
+        <a href="/manage/payroll/components/" class="px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-sliders-h block mb-1"></i>Salary Components</a>
+        <a href="/manage/payroll/structures/" class="px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-layer-group block mb-1"></i>Salary Structures</a>
+        <a href="/manage/payroll/employee-salaries/" class="px-3 py-3 bg-white text-gray-700 border border-gray-200 text-sm font-semibold rounded-lg hover:bg-gray-50"><i class="fas fa-user-tag block mb-1"></i>Employee Salaries</a>
     </div>
 
     <!-- Summary Section -->
@@ -46,21 +46,41 @@
         </div>
     </div>
 
-    <!-- Payroll Period Workflow -->
-    <div id="sec-periods" class="hidden">
-        <div class="bg-white rounded-xl shadow-sm border p-5 mb-5">
-            <h3 class="font-semibold text-gray-800 mb-3">Create payroll period</h3>
-            <form id="periodForm" class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <input id="periodName" class="px-3 py-2 border rounded-lg" placeholder="Name (optional)">
-                <input id="periodMonth" class="px-3 py-2 border rounded-lg" type="number" min="1" max="12" required placeholder="Month">
-                <input id="periodYear" class="px-3 py-2 border rounded-lg" type="number" min="2020" required placeholder="Year">
-                <input id="periodFrom" class="px-3 py-2 border rounded-lg" type="date" required>
-                <input id="periodTo" class="px-3 py-2 border rounded-lg" type="date" required>
-                <button class="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold" type="submit">Create period</button>
-            </form>
-            <p id="periodMessage" class="text-sm mt-3"></p>
+    <!-- Run Payroll: create a period, then Calculate → Approve → Release → Mark paid → Lock -->
+    <div id="sec-periods" class="hidden space-y-5">
+        <div class="bg-white rounded-xl shadow-sm border p-5">
+            <h3 class="font-semibold text-gray-900 mb-3">How a payroll run works</h3>
+            <ol class="grid gap-3 text-sm" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+                <li class="rounded-lg bg-gray-50 p-3"><b class="text-gray-900">1. Create</b><br><span class="text-gray-600">Add the month below. It starts as Draft.</span></li>
+                <li class="rounded-lg bg-gray-50 p-3"><b class="text-gray-900">2. Calculate</b><br><span class="text-gray-600">Builds every payslip: attendance, LOP, PF, ESI, PT, LWF, TDS, loans.</span></li>
+                <li class="rounded-lg bg-gray-50 p-3"><b class="text-gray-900">3. Review</b><br><span class="text-gray-600">Check the payslips. Fix data and Recalculate if needed.</span></li>
+                <li class="rounded-lg bg-gray-50 p-3"><b class="text-gray-900">4. Approve</b><br><span class="text-gray-600">Locks the amounts and records loan repayments. PF ECR / ESI files unlock.</span></li>
+                <li class="rounded-lg bg-gray-50 p-3"><b class="text-gray-900">5. Release</b><br><span class="text-gray-600">Employees can see and download their payslips.</span></li>
+                <li class="rounded-lg bg-gray-50 p-3"><b class="text-gray-900">6. Paid → Lock</b><br><span class="text-gray-600">Mark paid after the bank transfer, then lock the month.</span></li>
+            </ol>
+            <p class="text-xs text-gray-500 mt-3">Before calculating: every active employee needs a salary record, and all attendance and leave in the month must be approved or rejected.</p>
         </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-5">
+            <h3 class="font-semibold text-gray-900 mb-3">Create payroll period</h3>
+            <form id="periodForm" class="grid gap-3 items-end" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+                <div><label for="periodMonth" class="block text-xs font-semibold text-gray-600 mb-1">Month *</label>
+                    <select id="periodMonth" class="ws-input" required></select></div>
+                <div><label for="periodYear" class="block text-xs font-semibold text-gray-600 mb-1">Year *</label>
+                    <input id="periodYear" class="ws-input" type="number" min="2020" max="2100" required></div>
+                <div><label for="periodFrom" class="block text-xs font-semibold text-gray-600 mb-1">From *</label>
+                    <input id="periodFrom" class="ws-input" type="date" required></div>
+                <div><label for="periodTo" class="block text-xs font-semibold text-gray-600 mb-1">To *</label>
+                    <input id="periodTo" class="ws-input" type="date" required></div>
+                <div><label for="periodName" class="block text-xs font-semibold text-gray-600 mb-1">Name</label>
+                    <input id="periodName" class="ws-input" placeholder="e.g. November 2026"></div>
+                <button class="px-4 py-2.5 bg-blue-600 text-white rounded-lg font-semibold text-sm" type="submit"><i class="fas fa-plus mr-1"></i>Create period</button>
+            </form>
+        </div>
+
+        <div id="periodMessage" class="hidden rounded-lg px-4 py-3 text-sm"></div>
         <div id="periodsBody" class="bg-white rounded-xl shadow-sm border overflow-x-auto"></div>
+        <div id="periodPayslips" class="hidden bg-white rounded-xl shadow-sm border overflow-hidden"></div>
     </div>
 </div>
 
@@ -81,41 +101,189 @@ function csrfToken() {
     return document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1] || '';
 }
 
-function periodAction(action) {
-    return action === 'process' ? 'Calculate' : action === 'mark_paid' ? 'Mark paid' : action[0].toUpperCase() + action.slice(1);
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rupees = v => '₹' + Number(v || 0).toLocaleString('en-IN', {maximumFractionDigits: 2});
+
+// What each action does, and whether it needs a confirmation.
+const ACTIONS = {
+    process:     {label: 'Calculate payslips', icon: 'fa-calculator', style: 'bg-blue-600 text-white',
+                  confirm: null},
+    recalculate: {label: 'Recalculate', icon: 'fa-rotate', style: 'border border-gray-300 text-gray-700',
+                  confirm: 'Recalculate this period? The current payslips will be rebuilt from the latest salary, attendance and statutory settings.'},
+    approve:     {label: 'Approve', icon: 'fa-check', style: 'bg-green-600 text-white',
+                  confirm: 'Approve this payroll? Amounts become final and loan repayments are recorded. This cannot be undone.'},
+    release:     {label: 'Release to employees', icon: 'fa-paper-plane', style: 'bg-blue-600 text-white',
+                  confirm: 'Release payslips? Every employee in this period will be able to see and download their payslip.'},
+    mark_paid:   {label: 'Mark as paid', icon: 'fa-money-check', style: 'bg-blue-600 text-white',
+                  confirm: 'Mark this payroll as paid? Do this after the bank transfer has gone through.'},
+    lock:        {label: 'Lock period', icon: 'fa-lock', style: 'border border-gray-300 text-gray-700',
+                  confirm: 'Lock this period? No further changes will be possible.'},
+};
+const NEXT = {draft: ['process'], processing: [], processed: ['approve', 'recalculate'], approved: ['release'],
+              released: ['mark_paid'], paid: ['lock'], locked: []};
+const STATUS_STYLE = {draft: 'bg-yellow-100 text-yellow-800', processing: 'bg-blue-100 text-blue-800',
+    processed: 'bg-purple-100 text-purple-700', approved: 'bg-green-100 text-green-700', released: 'bg-green-100 text-green-700',
+    paid: 'bg-green-100 text-green-700', locked: 'bg-gray-100 text-gray-700'};
+const STATUS_HINT = {draft: 'Ready to calculate', processing: 'Calculating…', processed: 'Review payslips, then approve',
+    approved: 'Ready to release to employees', released: 'Visible to employees — mark paid after transfer',
+    paid: 'Paid — lock when done', locked: 'Closed'};
+
+function showMessage(html, ok) {
+    const box = document.getElementById('periodMessage');
+    box.innerHTML = html;
+    box.className = 'rounded-lg px-4 py-3 text-sm ' + (ok ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-700');
+    box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+
+function errorHtml(data) {
+    let html = `<p class="font-semibold">${esc(data.error || 'The action failed.')}</p>`;
+    if (data.missing_employees?.length) {
+        html += `<p class="mt-2">These employees have no salary record for this month:</p><ul class="list-disc ml-5 mt-1">${
+            data.missing_employees.map(e => `<li>${esc(e.name)} (${esc(e.code)})</li>`).join('')}</ul>
+            <p class="mt-2"><a class="underline font-semibold" href="/manage/payroll/employee-salaries/add/">Add employee salary →</a></p>`;
+    }
+    const d = data.details || {};
+    if (d.pending_approvals?.length) {
+        html += `<ul class="list-disc ml-5 mt-2">${d.pending_approvals.map(p =>
+            `<li>${esc(p.employee_code)}: ${p.pending_attendance} attendance, ${p.pending_leave} leave pending</li>`).join('')}</ul>
+            <p class="mt-2"><a class="underline font-semibold" href="/manage/attendance/approvals/">Attendance approvals →</a>
+            &nbsp; <a class="underline font-semibold" href="/leave/requests/">Leave approvals →</a></p>`;
+    }
+    if (d.employees?.length) {
+        html += `<ul class="list-disc ml-5 mt-2">${d.employees.map(e => `<li>${esc(e.employee_code)}: ${esc(e.error)}</li>`).join('')}</ul>`;
+    }
+    return html;
+}
+
+function setupPeriodForm() {
+    const month = document.getElementById('periodMonth'), year = document.getElementById('periodYear');
+    if (!month || month.options.length) return;
+    MONTHS.forEach((m, i) => month.add(new Option(m, i + 1)));
+    const now = new Date();
+    month.value = now.getMonth() + 1; year.value = now.getFullYear();
+    const fill = () => {
+        const m = Number(month.value), y = Number(year.value);
+        if (!m || !y) return;
+        const pad = n => String(n).padStart(2, '0');
+        const last = new Date(y, m, 0).getDate();
+        document.getElementById('periodFrom').value = `${y}-${pad(m)}-01`;
+        document.getElementById('periodTo').value = `${y}-${pad(m)}-${pad(last)}`;
+        document.getElementById('periodName').value = `${MONTHS[m - 1]} ${y}`;
+    };
+    month.addEventListener('change', fill); year.addEventListener('change', fill); fill();
 }
 
 async function loadPeriods() {
+    setupPeriodForm();
     const body = document.getElementById('periodsBody');
-    body.innerHTML = '<div class="p-8 text-center text-gray-400">Loading periods…</div>';
+    body.innerHTML = '<div class="p-8 text-center text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Loading periods…</div>';
     const response = await fetch('/api/v1/payroll/manage/periods/', {credentials: 'include'});
     if (!response.ok) { body.innerHTML = '<div class="p-8 text-center text-red-500">Unable to load payroll periods.</div>'; return; }
-    const periods = await response.json();
-    body.innerHTML = `<table class="w-full"><thead><tr class="bg-gray-50 border-b text-left text-xs font-semibold text-gray-500 uppercase"><th class="px-4 py-3">Period</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Employees</th><th class="px-4 py-3">Net</th><th class="px-4 py-3">Actions</th></tr></thead><tbody class="divide-y">${periods.map(p => `<tr><td class="px-4 py-3">${p.name}</td><td class="px-4 py-3 font-semibold">${p.status}</td><td class="px-4 py-3">${p.total_employees}</td><td class="px-4 py-3">₹${Number(p.total_net).toLocaleString('en-IN')}</td><td class="px-4 py-3 flex gap-2">${periodActions(p).map(a => `<button onclick="transitionPeriod('${p.id}','${a}')" class="text-xs px-2 py-1 border rounded">${periodAction(a)}</button>`).join('')}</td></tr>`).join('')}</tbody></table>`;
-}
-
-function periodActions(period) {
-    return {draft: ['process'], processed: ['approve'], approved: ['release'], released: ['mark_paid'], paid: ['lock']}[period.status] || [];
-}
-
-async function transitionPeriod(id, action) {
-    const response = await fetch(`/api/v1/payroll/manage/periods/${id}/transition/`, {
-        method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken()}, body: JSON.stringify({action})
-    });
     const data = await response.json();
-    document.getElementById('periodMessage').textContent = response.ok ? `Period moved to ${data.status}.` : (data.error || 'Action failed.');
-    document.getElementById('periodMessage').className = response.ok ? 'text-sm mt-3 text-green-600' : 'text-sm mt-3 text-red-600';
+    renderPeriods(Array.isArray(data) ? data : (data.results || []));
+}
+
+function renderPeriods(periods) {
+    const body = document.getElementById('periodsBody');
+    if (!periods.length) {
+        body.innerHTML = '<div class="p-10 text-center text-gray-400"><i class="fas fa-calendar-plus text-3xl block mb-2"></i>No payroll periods yet. Create one above to start.</div>';
+        return;
+    }
+    periods.sort((a, b) => (b.year - a.year) || (b.month - a.month));
+    body.innerHTML = `<table class="w-full text-sm">
+        <thead><tr class="bg-gray-50 border-b text-left text-xs font-semibold text-gray-500 uppercase">
+            <th class="px-4 py-3">Period</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Employees</th>
+            <th class="px-4 py-3">Gross</th><th class="px-4 py-3">Net pay</th><th class="px-4 py-3">Next step</th></tr></thead>
+        <tbody class="divide-y divide-gray-100">${periods.map(p => {
+            const actions = (NEXT[p.status] || []).map(a => `<button type="button" onclick="runAction('${p.id}','${a}',this)"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold ${ACTIONS[a].style}"><i class="fas ${ACTIONS[a].icon} mr-1"></i>${ACTIONS[a].label}</button>`).join(' ');
+            const hasSlips = !['draft', 'processing'].includes(p.status);
+            const files = ['approved', 'released', 'paid', 'locked'].includes(p.status)
+                ? `<a class="text-xs text-blue-600 hover:underline" href="/api/v1/payroll/periods/${p.id}/pf-ecr/">PF ECR</a>
+                   <a class="text-xs text-blue-600 hover:underline" href="/api/v1/payroll/periods/${p.id}/esi-return/">ESI return</a>` : '';
+            return `<tr>
+                <td class="px-4 py-3"><b class="text-gray-900">${esc(p.name)}</b><br><span class="text-xs text-gray-500">${esc(p.from_date)} → ${esc(p.to_date)}</span></td>
+                <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full ${STATUS_STYLE[p.status] || ''}">${esc(p.status)}</span>
+                    <div class="text-xs text-gray-500 mt-1">${STATUS_HINT[p.status] || ''}</div></td>
+                <td class="px-4 py-3">${p.total_employees}</td>
+                <td class="px-4 py-3">${rupees(p.total_gross)}</td>
+                <td class="px-4 py-3 font-semibold text-green-700">${rupees(p.total_net)}</td>
+                <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-2">${actions || '<span class="text-xs text-gray-400">—</span>'}
+                    ${hasSlips ? `<button type="button" onclick="showPeriodPayslips('${p.id}','${esc(p.name)}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 text-gray-700"><i class="fas fa-eye mr-1"></i>View payslips</button>` : ''}
+                    ${files}</div></td>
+            </tr>`; }).join('')}</tbody></table>`;
+}
+
+async function runAction(id, action, btn) {
+    const meta = ACTIONS[action];
+    if (meta.confirm && !confirm(meta.confirm)) return;
+    const original = btn.innerHTML;
+    document.querySelectorAll('#periodsBody button').forEach(b => b.disabled = true);
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Working…';
+    try {
+        const response = await fetch(`/api/v1/payroll/manage/periods/${id}/transition/`, {
+            method: 'POST', credentials: 'include',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken()}, body: JSON.stringify({action})});
+        const data = await response.json().catch(() => ({}));
+        if (response.ok) {
+            const done = {process: `Payslips calculated for ${data.total_employees} employees. Review them, then approve.`,
+                recalculate: `Payslips recalculated for ${data.total_employees} employees.`,
+                approve: 'Payroll approved. PF ECR and ESI files are ready to download.',
+                release: 'Payslips released. Employees can now see them.',
+                mark_paid: 'Payroll marked as paid.', lock: 'Period locked.'}[action];
+            showMessage(`<i class="fas fa-circle-check mr-1"></i>${esc(done)} Net pay ${rupees(data.total_net)}.`, true);
+            if (['process', 'recalculate'].includes(action)) showPeriodPayslips(id, data.name);
+        } else {
+            showMessage(errorHtml(data), false);
+        }
+    } catch (e) {
+        showMessage('<p class="font-semibold">Could not reach the server. Check your connection and try again.</p>', false);
+    }
+    btn.innerHTML = original;
     loadPeriods();
+}
+
+async function showPeriodPayslips(id, name) {
+    const box = document.getElementById('periodPayslips');
+    box.classList.remove('hidden');
+    box.innerHTML = '<div class="p-8 text-center text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Loading payslips…</div>';
+    const r = await fetch(`/api/v1/payroll/manage/periods/${id}/payslips/`, {credentials: 'include'});
+    const slips = r.ok ? await r.json() : [];
+    const total = slips.reduce((a, s) => a + Number(s.net_salary), 0);
+    box.innerHTML = `<div class="px-4 py-3 bg-gray-50 border-b flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-semibold text-gray-900">Payslips — ${esc(name)} <span class="text-sm font-normal text-gray-500">(${slips.length} · net ${rupees(total)})</span></h3>
+            <button type="button" onclick="document.getElementById('periodPayslips').classList.add('hidden')" class="text-sm text-gray-500 hover:text-gray-800"><i class="fas fa-xmark"></i> Close</button></div>
+        ${slips.length ? `<div style="overflow-x:auto;"><table class="w-full text-sm"><thead><tr class="text-left text-xs font-semibold text-gray-500 uppercase border-b">
+            <th class="px-4 py-2">Employee</th><th class="px-4 py-2">Department</th><th class="px-4 py-2">Gross</th><th class="px-4 py-2">Deductions</th>
+            <th class="px-4 py-2">Net pay</th><th class="px-4 py-2">Status</th><th class="px-4 py-2"></th></tr></thead>
+            <tbody class="divide-y divide-gray-100">${slips.map(s => `<tr>
+                <td class="px-4 py-2"><b class="text-gray-900">${esc(s.employee_name)}</b><br><span class="text-xs text-gray-500">${esc(s.employee_code)} · ${esc(s.payslip_number)}</span></td>
+                <td class="px-4 py-2 text-gray-600">${esc(s.department)}</td>
+                <td class="px-4 py-2">${rupees(s.gross_earnings)}</td><td class="px-4 py-2">${rupees(s.total_deductions)}</td>
+                <td class="px-4 py-2 font-semibold text-green-700">${rupees(s.net_salary)}</td>
+                <td class="px-4 py-2"><span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">${esc(s.status)}</span></td>
+                <td class="px-4 py-2 whitespace-nowrap"><a class="text-xs text-blue-600 hover:underline" href="/api/v1/payroll/payslips/${s.id}/pdf/" target="_blank" rel="noopener">PDF</a>
+                    &nbsp;<a class="text-xs text-blue-600 hover:underline" href="/manage/records/payroll/paysliprecord/${s.id}/">Details</a></td>
+            </tr>`).join('')}</tbody></table></div>` : '<div class="p-8 text-center text-gray-400">No payslips in this period.</div>'}`;
+    box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
 document.getElementById('periodForm')?.addEventListener('submit', async event => {
     event.preventDefault();
-    const payload = {name: document.getElementById('periodName').value, month: Number(document.getElementById('periodMonth').value), year: Number(document.getElementById('periodYear').value), from_date: document.getElementById('periodFrom').value, to_date: document.getElementById('periodTo').value};
-    const response = await fetch('/api/v1/payroll/manage/periods/', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken()}, body: JSON.stringify(payload)});
-    const data = await response.json();
-    document.getElementById('periodMessage').textContent = response.ok ? 'Payroll period created.' : (data.error || 'Unable to create period.');
-    document.getElementById('periodMessage').className = response.ok ? 'text-sm mt-3 text-green-600' : 'text-sm mt-3 text-red-600';
-    if (response.ok) { event.target.reset(); loadPeriods(); }
+    const payload = {name: document.getElementById('periodName').value, month: Number(document.getElementById('periodMonth').value),
+        year: Number(document.getElementById('periodYear').value), from_date: document.getElementById('periodFrom').value,
+        to_date: document.getElementById('periodTo').value};
+    const response = await fetch('/api/v1/payroll/manage/periods/', {method: 'POST', credentials: 'include',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken()}, body: JSON.stringify(payload)});
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) {
+        showMessage(`<i class="fas fa-circle-check mr-1"></i>Period "${esc(data.name)}" created. Click <b>Calculate payslips</b> next to it.`, true);
+        loadPeriods();
+    } else {
+        const msgs = data.error ? [data.error] : Object.entries(data).map(([k, v]) => `${k.replace('_', ' ')}: ${[].concat(v).join(' ')}`);
+        showMessage(`<p class="font-semibold">Could not create the period.</p><ul class="list-disc ml-5 mt-1">${msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul>`, false);
+    }
 });
 
 async function loadSummary() {
@@ -172,7 +340,7 @@ async function loadAllPayslips() {
     const body = document.getElementById('allPayslipsBody');
     body.innerHTML = '<div class="py-8 text-center text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</div>';
     try {
-        const r = await fetch(`/api/v1/payroll/payslips/?year=${year}`, {credentials:'include'});
+        const r = await fetch(`/api/v1/payroll/manage/payslips/?year=${year}`, {credentials:'include'});
         const slips = await r.json();
         if (!slips.length) {
             body.innerHTML = '<div class="py-10 text-center text-sm text-gray-400">No payslips found for this period.</div>';
@@ -180,9 +348,10 @@ async function loadAllPayslips() {
         }
         const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
         body.innerHTML = `<table class="w-full">
-            <thead><tr class="bg-gray-50 border-b text-left text-xs font-semibold text-gray-500 uppercase"><th class="px-4 py-3">#</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Gross</th><th class="px-4 py-3">Net</th><th class="px-4 py-3">Status</th></tr></thead>
+            <thead><tr class="bg-gray-50 border-b text-left text-xs font-semibold text-gray-500 uppercase"><th class="px-4 py-3">#</th><th class="px-4 py-3">Employee</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Gross</th><th class="px-4 py-3">Net</th><th class="px-4 py-3">Status</th></tr></thead>
             <tbody class="divide-y divide-gray-100">${slips.map(ps=>`<tr class="hover:bg-gray-50">
                 <td class="px-4 py-3 text-xs font-mono text-gray-500">${ps.payslip_number}</td>
+                <td class="px-4 py-3 text-sm"><b class="text-gray-900">${esc(ps.employee_name)}</b><br><span class="text-xs text-gray-500">${esc(ps.employee_code)}</span></td>
                 <td class="px-4 py-3 text-sm font-medium text-gray-900">${months[ps.period.month-1]} ${ps.period.year}</td>
                 <td class="px-4 py-3 text-sm text-gray-700">₹${Number(ps.gross_earnings).toLocaleString('en-IN')}</td>
                 <td class="px-4 py-3 text-sm font-semibold text-green-700">₹${Number(ps.net_salary).toLocaleString('en-IN')}</td>
@@ -194,6 +363,12 @@ async function loadAllPayslips() {
     }
 }
 
+{% if initial_section == 'periods' %}
+showSection('periods');
+{% elif initial_section == 'payslips' %}
+showSection('payslips');
+{% else %}
 loadSummary();
+{% endif %}
 </script>
 {% endblock %}

@@ -1,9 +1,11 @@
 """WorkSphere HR - Leave Management API Views"""
+from apps.workflow import approval_policy, approvers
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils import timezone
+from django.db import transaction
 from django.db.models import Q
 from drf_spectacular.utils import extend_schema
 
@@ -127,6 +129,18 @@ class LeaveApplicationsAPIView(APIView):
         # Calculate business days
         days = (td - fd).days + 1
 
+        overlapping = LeaveApplication.objects.filter(
+            employee=employee, status__in=('pending', 'approved'), from_date__lte=td, to_date__gte=fd,
+        ).exists()
+        if overlapping:
+            return Response({'error': 'You already have a pending or approved leave on these dates'}, status=400)
+
+        if requires_balance(lt):
+            balance = LeaveBalance.objects.filter(employee=employee, leave_type=lt, year=fd.year).first()
+            available = balance.available_days if balance else 0
+            if available < days:
+                return Response({'error': f'Insufficient {lt.name} balance: {available} day(s) available, {days} requested'}, status=400)
+
         app = LeaveApplication.objects.create(
             employee=employee,
             leave_type=lt,
@@ -145,65 +159,122 @@ class LeaveApplicationDetailAPIView(APIView):
 
     def get_object(self, pk, user):
         try:
-            app = LeaveApplication.objects.get(id=pk)
+            app = LeaveApplication.objects.select_related('employee__reporting_manager', 'leave_type').get(id=pk)
         except LeaveApplication.DoesNotExist:
             return None
-        if not user.is_admin_portal and app.employee.user != user:
-            return None
-        return app
+        if (user.is_admin_portal or app.employee.user_id == user.id
+                or approvers.in_chain(user, app.employee, 'leave')):
+            return app
+        return None
 
     def patch(self, request, pk):
-        """Approve/reject a leave application through configured manager/HR stages."""
-        if not getattr(request.user, 'can_approve_leaves', False):
-            return Response({'error': 'Permission denied'}, status=403)
-        app = self.get_object(pk, request.user)
-        if not app:
-            return Response({'error': 'Not found'}, status=404)
+        """Approve, reject or cancel a leave application.
 
+        The approval stage is taken from the application itself, not from the
+        request; who may act at it comes from the employee's approval chain
+        (apps.workflow.approvers).
+        """
+        user = request.user
         new_status = request.data.get('status')
-        level = int(request.data.get('level', 1))
         remarks = request.data.get('remarks', '')
-
         if new_status not in ('approved', 'rejected', 'cancelled'):
             return Response({'error': 'Invalid status'}, status=400)
 
-        if new_status == 'approved':
-            if level == 1:
-                app.manager_status = 'approved'
-                app.manager_reviewed_by = request.user
-                app.manager_reviewed_at = timezone.now()
-                app.manager_remarks = remarks
-                app.current_approval_level = 2
-                app.status = 'pending'
-            elif level == 2:
-                app.hr_status = 'approved'
-                app.hr_reviewed_by = request.user
-                app.hr_reviewed_at = timezone.now()
-                app.hr_remarks = remarks
-                app.current_approval_level = 2
-                if app.manager_status == 'approved':
-                    app.status = 'approved'
-                else:
-                    app.status = 'pending'
-            else:
-                app.status = 'approved'
-        elif new_status == 'rejected':
-            if level == 1:
-                app.manager_status = 'rejected'
-                app.manager_reviewed_by = request.user
-                app.manager_reviewed_at = timezone.now()
-                app.manager_remarks = remarks
-            elif level == 2:
-                app.hr_status = 'rejected'
-                app.hr_reviewed_by = request.user
-                app.hr_reviewed_at = timezone.now()
-                app.hr_remarks = remarks
-            app.status = 'rejected'
-        else:
-            app.status = 'cancelled'
+        with transaction.atomic():
+            app = self.get_object(pk, user)
+            if not app:
+                return Response({'error': 'Not found'}, status=404)
+            app = LeaveApplication.objects.select_for_update(of=('self',)).select_related(
+                'employee__reporting_manager', 'leave_type').get(id=app.id)
+            is_applicant = app.employee.user_id == user.id
+            is_hr = getattr(user, 'can_manage_employees', False)
 
-        app.save()
+            if new_status == 'cancelled':
+                if not (is_applicant or is_hr):
+                    return Response({'error': 'Permission denied'}, status=403)
+                if app.status not in ('pending', 'approved'):
+                    return Response({'error': f'Cannot cancel a {app.status} application'}, status=409)
+                if is_applicant and not is_hr and app.status == 'approved' and app.from_date <= timezone.localdate():
+                    return Response({'error': 'Leave that has started can only be cancelled by HR'}, status=403)
+                if app.status == 'approved':
+                    adjust_leave_balance(app, -app.total_days)
+                app.status = 'cancelled'
+                app.cancelled_at = timezone.now()
+                app.cancellation_reason = remarks
+                app.save()
+                return Response(LeaveApplicationSerializer.serialize(app))
+
+            if is_applicant:
+                return Response({'error': 'You cannot approve or reject your own leave'}, status=403)
+            if app.status != 'pending':
+                return Response({'error': f'Application is already {app.status}'}, status=409)
+
+            stage, stage_count = approvers.stage_at(app.employee, 'leave', app.current_approval_level)
+            if not approvers.can_act(user, app.employee, stage):
+                return Response({'error': approvers.deny_message(stage)}, status=403)
+            now = timezone.now()
+            is_final = stage.number >= stage_count
+            # Stage 1 is recorded in the manager_* fields and stage 2 in hr_*;
+            # a lone HR-team stage (no manager) keeps its historic hr_* home.
+            use_hr_fields = stage.number == 2 or (stage_count == 1 and stage.is_hr_team
+                                                  and stage.source == 'hr')
+
+            if use_hr_fields:
+                app.hr_status = new_status
+                app.hr_reviewed_by = user
+                app.hr_reviewed_at = now
+                app.hr_remarks = remarks
+                if stage.number == 1 and not app.manager_status:
+                    app.manager_status = new_status
+            else:
+                app.manager_status = new_status
+                app.manager_reviewed_by = user
+                app.manager_reviewed_at = now
+                app.manager_remarks = remarks
+
+            if new_status != 'approved':
+                app.status = 'rejected'
+            elif is_final:
+                error = _finalise_approval(app)
+                if error:
+                    return error
+            else:
+                app.current_approval_level = stage.number + 1
+            app.save()
         return Response(LeaveApplicationSerializer.serialize(app))
+
+
+def _finalise_approval(app):
+    """Mark the leave approved and deduct the balance; returns an error response
+    instead when the balance is insufficient."""
+    if requires_balance(app.leave_type):
+        balance = LeaveBalance.objects.select_for_update().filter(
+            employee=app.employee, leave_type=app.leave_type, year=app.from_date.year).first()
+        if not balance or balance.available_days < app.total_days:
+            return Response({'error': 'Insufficient leave balance to approve this application'}, status=400)
+    app.status = 'approved'
+    adjust_leave_balance(app, app.total_days)
+    return None
+
+
+def is_reporting_manager(user, employee):
+    manager = employee.reporting_manager
+    return bool(manager and manager.user_id and manager.user_id == user.id)
+
+
+def requires_balance(leave_type):
+    return leave_type.is_paid and leave_type.category != 'loss_of_pay'
+
+
+def adjust_leave_balance(app, days):
+    """Add (or with a negative value, give back) availed days for an approved leave."""
+    if not requires_balance(app.leave_type):
+        return
+    balance = LeaveBalance.objects.select_for_update().filter(
+        employee=app.employee, leave_type=app.leave_type, year=app.from_date.year).first()
+    if balance:
+        balance.availed = max(balance.availed + days, 0)
+        balance.save(update_fields=['availed'])
 
 
 @extend_schema(request=None, responses=None)
@@ -222,29 +293,50 @@ class HolidaysAPIView(APIView):
 
 @extend_schema(request=None, responses=None)
 class LeavePendingApprovalsAPIView(APIView):
+    """Leave applications for an approver.
+
+    ?status=pending (default) is the approval queue; approved / rejected /
+    cancelled / all return history for the tabs on the approvals page.
+    Approvers see the people whose approval chain names them; HR/admin see
+    everyone, except (manager-only policy) pending items waiting on a named
+    approver.
+    """
     permission_classes = [permissions.IsAuthenticated]
+    STATUSES = ('pending', 'approved', 'rejected', 'cancelled')
 
     def get(self, request):
         if not getattr(request.user, 'can_approve_leaves', False):
             return Response({'error': 'Permission denied'}, status=403)
         user = request.user
+        wanted = request.query_params.get('status', 'pending')
+        if wanted != 'all' and wanted not in self.STATUSES:
+            return Response({'error': 'status must be pending, approved, rejected, cancelled or all'}, status=400)
+
+        qs = LeaveApplication.objects.select_related('employee', 'employee__department', 'employee__reporting_manager',
+                                                     'leave_type').order_by('-created_at')
+        if wanted != 'all':
+            qs = qs.filter(status=wanted)
         if user.is_admin_portal:
-            qs = LeaveApplication.objects.filter(status='pending').select_related('employee', 'leave_type', 'employee__department').order_by('-created_at')
+            # Hide only pending items that belong to another approver's queue.
+            qs = qs.filter(~Q(status='pending')
+                           | approvers.pending_queue_q(user, 'leave', 'current_approval_level'))
         else:
-            try:
-                manager_emp = user.employee_profile
-                team = Employee.objects.filter(reporting_manager=manager_emp)
-                qs = LeaveApplication.objects.filter(
-                    employee__in=team,
-                    status='pending',
-                    current_approval_level=1
-                ).select_related('employee', 'leave_type').order_by('-created_at')
-            except Exception:
-                return Response([])
+            qs = qs.filter((~Q(status='pending') & approvers.visible_to_approver_q(user, 'leave'))
+                           | (Q(status='pending')
+                              & approvers.approver_queue_q(user, 'leave', 'current_approval_level')))
+
         result = []
-        for app in qs[:50]:
+        for app in qs[:200]:
             d = LeaveApplicationSerializer.serialize(app)
             d['employee_name'] = app.employee.get_full_name()
             d['department'] = app.employee.department.name if app.employee.department else '—'
+            can_review = False
+            if app.status == 'pending':
+                stage, stage_count = approvers.stage_at(app.employee, 'leave', app.current_approval_level)
+                can_review = approvers.can_act(user, app.employee, stage)
+                d['stage'] = stage.number
+                d['stage_count'] = stage_count
+                d['stage_approver'] = stage.as_dict()['approver_name']
+            d['can_review'] = can_review
             result.append(d)
         return Response(result)

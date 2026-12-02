@@ -6,6 +6,9 @@ class LeaveService extends ChangeNotifier {
   final ApiService _api;
 
   bool _isLoading = false;
+  // True once a load has completed (even if it returned no rows or failed),
+  // so widgets don't re-trigger load() on every rebuild when data is empty.
+  bool _hasLoaded = false;
   String? _error;
   List<Map<String, dynamic>> _types = [];
   List<Map<String, dynamic>> _balances = [];
@@ -15,6 +18,7 @@ class LeaveService extends ChangeNotifier {
   LeaveService(this._api);
 
   bool get isLoading => _isLoading;
+  bool get hasLoaded => _hasLoaded;
   String? get error => _error;
   List<Map<String, dynamic>> get types => _types;
   List<Map<String, dynamic>> get balances => _balances;
@@ -40,6 +44,7 @@ class LeaveService extends ChangeNotifier {
       _error = failed.isEmpty ? null : failed.first.error;
     } finally {
       _isLoading = false;
+      _hasLoaded = true;
       notifyListeners();
     }
   }

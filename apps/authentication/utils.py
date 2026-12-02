@@ -49,3 +49,15 @@ def manager_or_hr_portal_only(view_func):
 
 def admin_portal_only(view_func):
     return role_required(ADMIN_PORTAL_ROLES)(view_func)
+
+
+def approver_or_hr_only(view_func):
+    """Managers, HR, or anyone an admin has named as an approver."""
+    @wraps(view_func)
+    @login_required
+    def _wrapped_view(request, *args, **kwargs):
+        from apps.workflow.approvers import is_assigned_approver
+        if not (request.user.has_role(*MANAGER_OR_HR_ROLES) or is_assigned_approver(request.user)):
+            return redirect('/')
+        return view_func(request, *args, **kwargs)
+    return _wrapped_view

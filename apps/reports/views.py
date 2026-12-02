@@ -30,7 +30,7 @@ def _check_reports_access(user):
 @login_required
 def reports_dashboard(request):
     _check_reports_access(request.user)
-    today = timezone.now().date()
+    today = timezone.localdate()
     period_start = today - timezone.timedelta(days=29)
 
     total_employees = Employee.objects.filter(status='active').count() or 0
@@ -134,7 +134,7 @@ def reports_dashboard(request):
 @login_required
 def attendance_report(request):
     _check_reports_access(request.user)
-    today = timezone.now().date()
+    today = timezone.localdate()
     date_from = request.GET.get('date_from', (today - timezone.timedelta(days=29)).isoformat())
     date_to = request.GET.get('date_to', today.isoformat())
     dept_id = request.GET.get('department', '')
@@ -180,7 +180,7 @@ def attendance_report(request):
 @login_required
 def leave_report(request):
     _check_reports_access(request.user)
-    today = timezone.now().date()
+    today = timezone.localdate()
     date_from = request.GET.get('date_from', today.replace(month=1, day=1).isoformat())
     date_to = request.GET.get('date_to', today.isoformat())
     dept_id = request.GET.get('department', '')
@@ -255,9 +255,14 @@ def employee_report(request):
 def payroll_report(request):
     if not getattr(request.user, 'can_manage_payroll', False) and not getattr(request.user, 'can_access_reports', False):
         raise PermissionDenied()
-    today = timezone.now().date()
-    month = int(request.GET.get('month', today.month))
-    year = int(request.GET.get('year', today.year))
+    today = timezone.localdate()
+    try:
+        month = int(request.GET.get('month', today.month))
+        year = int(request.GET.get('year', today.year))
+        if not 1 <= month <= 12:
+            raise ValueError
+    except (TypeError, ValueError):
+        month, year = today.month, today.year
     dept_id = request.GET.get('department', '')
 
     try:
@@ -294,7 +299,7 @@ def payroll_report(request):
 # Helpers
 # ─────────────────────────────────────────────────────────────
 def _build_att_qs(request):
-    today = timezone.now().date()
+    today = timezone.localdate()
     date_from = request.GET.get('date_from', (today - timezone.timedelta(days=29)).isoformat())
     date_to = request.GET.get('date_to', today.isoformat())
     qs = Attendance.objects.filter(approval_status='approved').select_related('employee').order_by('-date')
@@ -313,7 +318,7 @@ def _build_att_qs(request):
 
 
 def _build_leave_qs(request):
-    today = timezone.now().date()
+    today = timezone.localdate()
     date_from = request.GET.get('date_from', today.replace(month=1, day=1).isoformat())
     date_to = request.GET.get('date_to', today.isoformat())
     qs = LeaveApplication.objects.select_related('employee', 'leave_type').order_by('-from_date')
@@ -532,7 +537,7 @@ class ReportsSummaryAPIView(APIView):
 
     def get(self, request):
         _check_reports_access(request.user)
-        today = timezone.now().date()
+        today = timezone.localdate()
         period_start = today - timezone.timedelta(days=30)
         return Response({
             'employee_count': Employee.objects.filter(status='active').count(),

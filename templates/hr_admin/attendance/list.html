@@ -16,6 +16,8 @@
         <option value="present" {% if status_f == 'present' %}selected{% endif %}>Present</option>
         <option value="absent" {% if status_f == 'absent' %}selected{% endif %}>Absent</option>
         <option value="late_mark" {% if status_f == 'late_mark' %}selected{% endif %}>Late</option>
+        <option value="half_day" {% if status_f == 'half_day' %}selected{% endif %}>Half Day</option>
+        <option value="pending" {% if status_f == 'pending' %}selected{% endif %}>Awaiting Approval</option>
         <option value="leave" {% if status_f == 'leave' %}selected{% endif %}>On Leave</option>
       </select>
       <button type="submit" class="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg">Filter</button>
@@ -43,7 +45,7 @@
             <td class="px-4 py-3 text-sm text-gray-600">{% if r.clock_in %}{{ r.clock_in|time:"H:i" }}{% else %}—{% endif %}</td>
             <td class="px-4 py-3 text-sm text-gray-600">{% if r.clock_out %}{{ r.clock_out|time:"H:i" }}{% else %}—{% endif %}</td>
             <td class="px-4 py-3 text-sm text-gray-700">{% widthratio r.effective_working_minutes 60 1 %}h</td>
-            <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full {% if r.status == 'present' %}bg-green-100 text-green-700{% elif r.status == 'absent' %}bg-red-100 text-red-700{% elif r.status == 'late_mark' %}bg-yellow-100 text-yellow-700{% else %}bg-gray-100 text-gray-600{% endif %}">{{ r.get_status_display }}</span></td>
+            <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full {% if r.status == 'present' %}bg-green-100 text-green-700{% elif r.status == 'absent' %}bg-red-100 text-red-700{% elif r.status == 'late_mark' %}bg-yellow-100 text-yellow-700{% elif r.status == 'half_day' %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-600{% endif %}">{{ r.status_label }}</span>{% if r.late_minutes %}<span class="block text-[11px] text-amber-600 mt-0.5">late {{ r.late_minutes }} min · #{{ r.late_count }}</span>{% endif %}</td>
           </tr>
           {% empty %}<tr><td colspan="7" class="px-4 py-12 text-center text-sm text-gray-400">No records found.</td></tr>{% endfor %}
         </tbody>

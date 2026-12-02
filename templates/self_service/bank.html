@@ -1,0 +1,25 @@
+{% extends "base/base.html" %}
+{% block title %}Bank{% endblock %}
+{% block page_title %}Bank Accounts{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb="Bank" %}
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" style="max-width:1000px;">
+  <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+    <h2 class="font-semibold text-gray-900"><i class="fas fa-building-columns text-blue-600 mr-2"></i>Salary account</h2>
+    <a href="/me/bank/change/" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-right-left mr-1"></i>Change bank account</a>
+  </div>
+  {% if rows %}
+  <div style="overflow-x:auto;">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50"><tr class="text-left text-xs text-gray-500 uppercase tracking-wide"><th class="px-5 py-3">Bank</th><th class="px-5 py-3">Account</th><th class="px-5 py-3">IFSC</th><th class="px-5 py-3">Branch</th><th class="px-5 py-3">Type</th><th class="px-5 py-3">Status</th></tr></thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for r in rows %}<tr><td class="px-5 py-3 font-semibold text-gray-900">{{ r.bank }}</td><td class="px-5 py-3 font-mono text-gray-700">{{ r.account }}</td><td class="px-5 py-3 text-gray-700">{{ r.ifsc }}</td><td class="px-5 py-3 text-gray-700">{{ r.branch }}</td><td class="px-5 py-3 text-gray-700">{{ r.type }}</td>
+          <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {% if r.state == 'Salary account' %}bg-green-100 text-green-700{% elif r.state == 'Verified' %}bg-gray-100 text-gray-700{% else %}bg-yellow-100 text-yellow-700{% endif %}">{{ r.state }}</span></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="px-5 py-12 text-center text-gray-400"><i class="fas fa-building-columns text-3xl mb-2 block"></i>No bank account on record. <a href="/me/bank/change/" class="text-blue-600">Add your salary account</a>.</div>{% endif %}
+  <p class="px-5 py-3 text-xs text-gray-500 bg-gray-50"><i class="fas fa-shield-halved mr-1"></i>Account numbers are partly hidden. A new account is used for salary only after HR verifies it.</p>
+</div>
+{% endblock %}

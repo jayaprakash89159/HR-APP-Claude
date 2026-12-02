@@ -8,7 +8,7 @@ class EmailAuthBackend:
         if username is None:
             return None
         try:
-            user = UserModel.objects.get(email=username.lower())
+            user = UserModel.objects.get(email__iexact=username.strip())
             if user.check_password(password):
                 return user
         except UserModel.DoesNotExist:

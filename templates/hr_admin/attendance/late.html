@@ -1,0 +1,60 @@
+{% extends "base/base.html" %}
+{% block title %}Late Arrivals{% endblock %}
+{% block page_title %}Late Arrivals{% endblock %}
+{% block page_subtitle %}Late arrivals beyond the monthly allowance — decide half day or full day{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap gap-3 items-center justify-between">
+    <div class="flex flex-wrap gap-2">
+      <a href="?month={{ month|date:'Y-m' }}&show=action" class="px-4 py-2 text-sm font-semibold rounded-lg {% if show == 'action' %}bg-amber-500 text-white{% else %}bg-white text-gray-700 border border-gray-200{% endif %}">Over the rules <span class="ml-1 text-xs opacity-80">{{ counts.action }}</span></a>
+      <a href="?month={{ month|date:'Y-m' }}&show=review" class="px-4 py-2 text-sm font-semibold rounded-lg {% if show == 'review' %}bg-red-500 text-white{% else %}bg-white text-gray-700 border border-gray-200{% endif %}">Awaiting decision <span class="ml-1 text-xs opacity-80">{{ counts.review }}</span></a>
+      <a href="?month={{ month|date:'Y-m' }}&show=all" class="px-4 py-2 text-sm font-semibold rounded-lg {% if show == 'all' %}bg-blue-600 text-white{% else %}bg-white text-gray-700 border border-gray-200{% endif %}">All late arrivals <span class="ml-1 text-xs opacity-80">{{ counts.all }}</span></a>
+    </div>
+    <form method="get" class="flex gap-2 items-center">
+      <input type="hidden" name="show" value="{{ show }}">
+      <input type="month" name="month" value="{{ month|date:'Y-m' }}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm" onchange="this.form.submit()">
+      <a href="{% url 'hr_admin:attendance_rules' %}" class="px-3 py-2 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg"><i class="fas fa-sliders mr-1"></i>Rules</a>
+    </form>
+  </div>
+
+  <div class="p-3 rounded-lg text-sm {% if policy.late_rule_enabled %}bg-blue-50 text-blue-800{% else %}bg-gray-100 text-gray-600{% endif %}">
+    {% if policy.late_rule_enabled %}<i class="fas fa-circle-info mr-1"></i>{{ policy.late_allowed_per_month }} late arrivals a month are allowed; from no. {{ policy.late_allowed_per_month|add:1 }} the day {% if policy.late_action == 'auto' %}becomes a half day unless you keep it as a full day{% else %}waits for your decision{% endif %}.
+    {% else %}<i class="fas fa-toggle-off mr-1"></i>The late-coming rule is off — late arrivals are only recorded.{% endif %}
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm border overflow-hidden"><div class="overflow-x-auto">
+    <table class="w-full">
+      <thead><tr class="bg-gray-50 border-b text-left text-xs font-semibold text-gray-500 uppercase">
+        <th class="px-4 py-3">Employee</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">In</th><th class="px-4 py-3">Late by</th>
+        <th class="px-4 py-3">Late no.</th><th class="px-4 py-3">Day status</th><th class="px-4 py-3">Decision</th></tr></thead>
+      <tbody class="divide-y divide-gray-100">
+      {% for r in records %}
+        <tr class="hover:bg-gray-50 align-top">
+          <td class="px-4 py-3 text-sm"><p class="font-medium text-gray-900">{{ r.employee.get_full_name }}</p><p class="text-xs text-gray-400">{{ r.employee.employee_code }} · {{ r.employee.department.name|default:"—" }}</p></td>
+          <td class="px-4 py-3 text-sm text-gray-600">{{ r.date|date:"D d M" }}</td>
+          <td class="px-4 py-3 text-sm text-gray-600">{{ r.clock_in|time:"H:i" }}</td>
+          <td class="px-4 py-3 text-sm font-semibold text-amber-600">{{ r.late_minutes }} min</td>
+          <td class="px-4 py-3 text-sm"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-bold {% if r.late_count > policy.late_allowed_per_month %}bg-red-100 text-red-700{% else %}bg-gray-100 text-gray-600{% endif %}">#{{ r.late_count }}</span></td>
+          <td class="px-4 py-3 text-sm text-gray-700">{{ r.status_label }}</td>
+          <td class="px-4 py-3 text-sm">
+            {% if r.late_penalty %}
+              {% if r.late_decided_by %}<p class="text-xs text-gray-400 mb-1">{{ r.get_late_penalty_display }} — by {{ r.late_decided_by.email }}</p>{% endif %}
+              {% if can_edit %}
+              <form method="post" action="{% url 'hr_admin:late_decide' r.id %}" class="flex flex-wrap gap-1">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button name="decision" value="half_day" class="px-3 py-1 text-xs font-semibold rounded-lg {% if r.late_penalty == 'half_day' %}bg-amber-500 text-white{% else %}bg-white border border-amber-300 text-amber-700 hover:bg-amber-50{% endif %}">Half day</button>
+                <button name="decision" value="full_day" class="px-3 py-1 text-xs font-semibold rounded-lg {% if r.late_penalty == 'waived' %}bg-green-600 text-white{% else %}bg-white border border-green-300 text-green-700 hover:bg-green-50{% endif %}">Full day</button>
+              </form>
+              {% else %}{{ r.get_late_penalty_display }}{% endif %}
+            {% elif r.approval_status == 'pending' or r.status == 'pending' %}<span class="text-xs text-gray-400">Decided after both punches are approved</span>
+            {% else %}<span class="text-xs text-gray-400">Within allowance</span>{% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="px-4 py-12 text-center text-sm text-gray-400"><i class="fas fa-circle-check text-3xl text-green-200 mb-2"></i><br>No late arrivals to show for {{ month|date:"F Y" }}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base/base.html" %}
+{% block title %}Missed Punch{% endblock %}
+{% block page_title %}Missed Punch{% endblock %}
+{% block page_subtitle %}Forgot to clock in or out? Ask for the correct time.{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-4"><a href="/attendance/" class="text-blue-600 hover:underline">Time</a><span>/</span><span class="text-gray-700 font-semibold">Missed Punch</span></div>
+<div class="grid gap-4 items-start" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));">
+  <form id="mpForm" class="bg-white border border-gray-200 rounded-xl p-5 space-y-4" novalidate>
+    <h2 class="font-semibold text-gray-900">New missed punch request</h2>
+    <p id="mpMsg" class="hidden text-sm rounded-lg px-4 py-3"></p>
+    <div class="grid gap-4" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));">
+      <div><label for="mpDate" class="block text-xs font-semibold text-gray-600 mb-1">Date <span class="text-red-500">*</span></label><input id="mpDate" type="date" class="ws-input" required></div>
+      <div><label for="mpType" class="block text-xs font-semibold text-gray-600 mb-1">What was missed <span class="text-red-500">*</span></label>
+        <select id="mpType" class="ws-input"><option value="both">Clock in and clock out</option><option value="in">Clock in only</option><option value="out">Clock out only</option></select></div>
+      <div id="mpInWrap"><label for="mpIn" class="block text-xs font-semibold text-gray-600 mb-1">Actual clock in</label><input id="mpIn" type="time" class="ws-input" value="09:30"></div>
+      <div id="mpOutWrap"><label for="mpOut" class="block text-xs font-semibold text-gray-600 mb-1">Actual clock out</label><input id="mpOut" type="time" class="ws-input" value="18:30"></div>
+      <div style="grid-column:1/-1;"><label for="mpReason" class="block text-xs font-semibold text-gray-600 mb-1">Reason <span class="text-red-500">*</span></label><textarea id="mpReason" rows="3" class="ws-input" placeholder="e.g. Phone battery died, forgot to punch out"></textarea></div>
+    </div>
+    <button id="mpBtn" class="px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-paper-plane mr-1"></i>Submit</button>
+    <p class="text-xs text-gray-500">It goes to your approvers (see <a href="/workflow/my-approvers/" class="text-blue-600">My Approvers</a>). Once approved, your attendance for that day is corrected.</p>
+  </form>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-5 py-4 border-b border-gray-100 flex justify-between items-center"><h2 class="font-semibold text-gray-900">My missed punch requests</h2><a href="/me/requests/" class="text-xs text-blue-600">All requests →</a></div>
+    <ul id="mpList" class="divide-y divide-gray-100 text-sm"><li class="px-5 py-10 text-center text-gray-400"><i class="fas fa-spinner fa-spin mr-1"></i>Loading…</li></ul>
+  </div>
+</div>
+<script>
+(function(){
+  const me = '{{ emp.id }}';
+  const csrf = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('csrftoken='))?.split('=')[1]||'';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $ = id => document.getElementById(id);
+  const localDay = d => new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const today = new Date(); const todayStr = localDay(today); $('mpDate').max = todayStr;
+  $('mpDate').value = localDay(new Date(today.getTime()-86400000));
+  const sync = () => { const t=$('mpType').value; $('mpInWrap').hidden = t==='out'; $('mpOutWrap').hidden = t==='in'; };
+  $('mpType').addEventListener('change', sync); sync();
+  const iso = (d, t) => new Date(`${d}T${t}:00`).toISOString();
+  function msg(text, ok){ const m=$('mpMsg'); m.textContent=text; m.className='text-sm rounded-lg px-4 py-3 '+(ok?'bg-green-50 text-green-800':'bg-red-50 text-red-700'); }
+  async function load(){
+    const r = await fetch('/api/v1/workflow/swipe-requests/', {credentials:'include'});
+    const items = r.ok ? (await r.json()).filter(i => i.employee_id === me) : [];
+    const types = {in:'Clock in', out:'Clock out', both:'Clock in and out'};
+    const t = v => v ? new Date(v).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '';
+    $('mpList').innerHTML = items.length ? items.map(i => `<li class="px-5 py-3 flex justify-between gap-3"><span class="text-gray-800">${esc(i.attendance_date||'')} · ${types[i.request_type]||''} ${t(i.requested_in)}${i.requested_out?' – '+t(i.requested_out):''}<span class="block text-xs text-gray-500">${esc(i.reason)}</span></span>
+      <span class="inline-flex self-start px-2 py-0.5 rounded-full text-xs font-semibold capitalize ${i.status==='approved'?'bg-green-100 text-green-700':i.status==='rejected'?'bg-red-100 text-red-700':'bg-yellow-100 text-yellow-700'}">${esc(i.status)}</span></li>`).join('')
+      : '<li class="px-5 py-10 text-center text-gray-400">No requests yet.</li>';
+  }
+  $('mpForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const date=$('mpDate').value, type=$('mpType').value, reason=$('mpReason').value.trim();
+    if(!date || !reason) return msg('Enter the date and a reason.', false);
+    if(date > todayStr) return msg('The date cannot be in the future.', false);
+    const body = {request_type:type, attendance_date:date, reason};
+    if(type!=='out') body.requested_in = iso(date, $('mpIn').value||'09:30');
+    if(type!=='in') body.requested_out = iso(date, $('mpOut').value||'18:30');
+    if(body.requested_in && body.requested_out && body.requested_out <= body.requested_in) return msg('Clock out must be after clock in.', false);
+    $('mpBtn').disabled = true;
+    try{
+      const r = await fetch('/api/v1/workflow/swipe-requests/', {method:'POST', credentials:'include', headers:{'Content-Type':'application/json','X-CSRFToken':csrf}, body:JSON.stringify(body)});
+      const d = await r.json().catch(()=>({}));
+      if(r.ok){ msg('Request submitted to your approver.', true); $('mpReason').value=''; load(); }
+      else msg(d.error || 'Could not submit the request.', false);
+    }catch(err){ msg('Could not reach the server. Try again.', false); }
+    $('mpBtn').disabled = false;
+  });
+  load();
+})();
+</script>
+{% endblock %}

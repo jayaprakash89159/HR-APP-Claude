@@ -1,0 +1,33 @@
+{% extends "base/base.html" %}
+{% block title %}Confirmation{% endblock %}
+{% block page_title %}Confirmation{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb="Confirmation" %}
+<div class="space-y-4" style="max-width:760px;">
+  <div class="bg-white border border-gray-200 rounded-xl p-5 grid gap-4" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
+    <div><p class="text-xs font-semibold text-gray-500">Joined</p><p class="text-sm text-gray-900 mt-0.5">{{ emp.joining_date|date:"d M Y" }}</p></div>
+    <div><p class="text-xs font-semibold text-gray-500">Probation ends</p><p class="text-sm text-gray-900 mt-0.5">{{ emp.probation_end_date|date:"d M Y"|default:"Not set" }}</p></div>
+    <div><p class="text-xs font-semibold text-gray-500">Confirmed on</p><p class="text-sm text-gray-900 mt-0.5">{{ emp.confirmation_date|date:"d M Y"|default:"Not confirmed yet" }}</p></div>
+  </div>
+  {% if emp.confirmation_date %}
+  <div class="bg-green-50 border border-green-200 text-green-800 rounded-xl px-5 py-4 text-sm"><i class="fas fa-circle-check mr-1"></i>You were confirmed on {{ emp.confirmation_date|date:"d M Y" }}. No request is needed.</div>
+  {% elif pending %}
+  <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-xl px-5 py-4 text-sm"><i class="fas fa-hourglass-half mr-1"></i>Your confirmation request from {{ pending.created_at|date:"d M Y" }} is waiting for HR. You can cancel it from <a href="/me/requests/" class="underline">My Requests</a>.</div>
+  {% else %}
+  <form method="post" class="bg-white border border-gray-200 rounded-xl p-5 space-y-3">{% csrf_token %}
+    <h2 class="font-semibold text-gray-900">Request confirmation</h2>
+    <p class="text-sm text-gray-600">HR and your manager are notified. They confirm you once your probation review is done.</p>
+    <label for="cmsg" class="block text-xs font-semibold text-gray-600">Message (optional)</label>
+    <textarea id="cmsg" name="message" rows="3" class="ws-input" placeholder="Anything HR should know, e.g. probation completed on…"></textarea>
+    <button class="px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-paper-plane mr-1"></i>Send request</button>
+  </form>
+  {% endif %}
+  {% if history %}
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-5 py-3 border-b border-gray-100 text-sm font-semibold text-gray-900">Earlier requests</div>
+    <ul class="divide-y divide-gray-100 text-sm">{% for h in history %}<li class="px-5 py-3 flex justify-between gap-3"><span class="text-gray-700">{{ h.created_at|date:"d M Y" }}{% if h.review_remarks %} · {{ h.review_remarks }}{% endif %}</span><span class="font-semibold capitalize text-gray-900">{{ h.status }}</span></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

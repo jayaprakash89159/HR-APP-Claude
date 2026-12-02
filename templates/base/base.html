@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  {% include 'base/_theme.html' %}
   <style>
     body{background:#F1F5F9;font-family:Inter,system-ui,sans-serif;}
     .nav-item{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:8px;text-decoration:none;color:#374151;font-size:13px;margin-bottom:1px;transition:all .15s;}
@@ -22,6 +23,54 @@
     .fade-in{animation:fadeIn .25s ease-out;}
     .sidebar-scroll::-webkit-scrollbar{width:4px;}
     .sidebar-scroll::-webkit-scrollbar-thumb{background:#E5E7EB;border-radius:4px;}
+    .function-search{width:240px;padding:8px 11px 8px 32px;border:1px solid #E2E8F0;border-radius:9px;background:#F8FAFC;font-size:12px;color:#0F172A;outline:none;}
+    .function-search:focus{border-color:#93C5FD;background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.08);}
+    .nav-group{margin:2px 0;}.nav-group summary{list-style:none;cursor:pointer;border-radius:8px;}.nav-group summary::-webkit-details-marker{display:none;}
+    .nav-group summary:hover{background:#F1F5F9;}
+    .nav-group summary:focus-visible{outline:2px solid #93C5FD;outline-offset:1px;}
+    .nav-group summary .nav-section{display:flex;align-items:center;gap:9px;padding:9px 11px;font-size:13px;font-weight:600;color:#1F2937;text-transform:none;letter-spacing:0;}
+    .nav-group summary .nav-section .mod-icon{width:17px;text-align:center;color:#6B7280;font-size:14px;}
+    .nav-group summary .nav-section .mod-chev{margin-left:auto;font-size:11px;color:#9CA3AF;transition:transform .2s;}
+    .nav-group[open] summary .nav-section .mod-chev{transform:rotate(180deg);}
+    .nav-group[open] summary .nav-section,.nav-group.has-active summary .nav-section{color:#2563EB;}
+    .nav-group[open] summary .nav-section .mod-icon,.nav-group.has-active summary .nav-section .mod-icon{color:#2563EB;}
+    .nav-group .nav-item{margin-left:14px;padding-left:12px;border-left:1px solid #E5E7EB;border-radius:0 8px 8px 0;}
+    .nav-group .nav-item.active{border-left:3px solid #2563EB;padding-left:10px;}
+    @media (prefers-reduced-motion:reduce){.nav-group summary .nav-section .mod-chev{transition:none;}}
+    /* Employee hover menus */
+    .fly-trigger{width:100%;background:none;border:none;cursor:pointer;text-align:left;font:inherit;font-size:13px;}
+    .fly-trigger .fly-chev{margin-left:auto;font-size:10px;color:#9CA3AF;transition:transform .15s;}
+    .fly-trigger.fly-open{background:#EFF6FF;color:#2563EB;}
+    .fly-trigger.fly-open .fly-chev{transform:translateX(2px);color:#2563EB;}
+    .fly-trigger:focus-visible{outline:2px solid #93C5FD;outline-offset:1px;}
+    .fly-panel{position:fixed;top:0;bottom:0;left:258px;width:min(1040px,calc(100vw - 258px));z-index:45;overflow-y:auto;
+      background:var(--ws-panel);color:var(--ws-text);border-left:1px solid var(--ws-line);box-shadow:12px 0 32px rgba(15,23,42,.14);padding:20px 28px 28px;}
+    .fly-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:18px;border-bottom:1px solid var(--ws-line);}
+    .fly-head h2{font-size:20px;font-weight:600;margin:0;margin-right:auto;color:var(--ws-text);}
+    .fly-search{width:260px;max-width:100%;padding:8px 14px;border:1px solid #BFDBFE;border-radius:999px;background:#EFF6FF;font-size:13px;color:#0F172A;}
+    .fly-search:focus{outline:none;border-color:#2563EB;background:#fff;}
+    .fly-home{font-size:12px;font-weight:600;color:#2563EB;text-decoration:none;}
+    .fly-close{background:none;border:none;cursor:pointer;color:var(--ws-muted);font-size:18px;padding:4px 8px;border-radius:6px;}
+    .fly-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:24px 32px;}
+    .fly-group h3{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:500;color:#2F80C4;margin:0 0 10px;}
+    .fly-ic{width:34px;height:34px;border-radius:9px;background:#EFF6FF;color:#2F80C4;display:flex;align-items:center;justify-content:center;font-size:15px;}
+    .fly-group ul{list-style:none;margin:0;padding:0 0 0 44px;line-height:2;font-size:13.5px;}
+    .fly-group li{display:inline;}
+    .fly-group li[hidden],.fly-group[hidden]{display:none;}
+    .fly-group li:not(:last-child)::after{content:" | ";color:#CBD5E1;}
+    .fly-group a{color:#475569;text-decoration:none;}
+    .fly-group a:hover,.fly-group a:focus-visible{color:#2563EB;text-decoration:underline;outline:none;}
+    .fly-note{font-size:13px;color:var(--ws-muted);margin:0 0 0 44px;max-width:40ch;}
+    .fly-empty{font-size:13px;color:var(--ws-muted);}
+    @media (max-width:767px){.fly-panel{left:0;width:100vw;z-index:60;padding:16px;}.fly-group ul,.fly-note{padding-left:0;margin-left:0;}}
+    html[data-theme="dark"] .fly-trigger.fly-open{background:#1A2742;color:#fff;}
+    html[data-theme="dark"] .fly-search{background:#16223A;border-color:#2A3A5C;color:#E6ECF7;}
+    html[data-theme="dark"] .fly-ic{background:rgba(59,118,255,.16);color:#8FB1FF;}
+    html[data-theme="dark"] .fly-group h3,html[data-theme="dark"] .fly-home{color:#8FB1FF;}
+    html[data-theme="dark"] .fly-group a{color:#C3CDE0;}
+    html[data-theme="dark"] .fly-group a:hover{color:#fff;}
+    html[data-theme="dark"] .fly-group li:not(:last-child)::after{color:#3A4A66;}
+    @media (prefers-reduced-motion:reduce){.fly-trigger .fly-chev{transition:none;}}
   </style>
   {% block extra_css %}{% endblock %}
 </head>
@@ -56,28 +105,55 @@
 
       {% if user.is_admin_portal %}
       <!-- ═══ ADMIN PORTAL ═══ -->
+      {% if user.can_manage_employees %}<a href="/manage/requests/" class="nav-item"><i class="fas fa-inbox" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Request Inbox</span>{% if hr_request_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E;">{{ hr_request_count }}</span>{% endif %}</a>{% endif %}
+      <a href="/manage/records/" class="nav-item"><i class="fas fa-database" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>All Records</span></a>
 
       <div class="nav-section">Organisation</div>
       <a href="/manage/employees/" class="nav-item"><i class="fas fa-users" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Employees</span></a>
       <a href="/manage/departments/" class="nav-item"><i class="fas fa-sitemap" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Departments</span></a>
       <a href="/manage/designations/" class="nav-item"><i class="fas fa-id-badge" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Designations</span></a>
       <a href="/manage/locations/" class="nav-item"><i class="fas fa-location-dot" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Locations</span></a>
+      <a href="/manage/employee-lifecycle/" class="nav-item"><i class="fas fa-route" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Employee Lifecycle</span></a>
+      {% include 'base/_records_links.html' with links=records_nav.organisation %}
+      {% if records_nav.employee_records %}
+      <div class="nav-section">Employee Records</div>
+      {% include 'base/_records_links.html' with links=records_nav.employee_records %}
+      {% endif %}
 
       <div class="nav-section">Attendance</div>
       <a href="/manage/attendance/" class="nav-item"><i class="fas fa-calendar-check" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>All Attendance</span></a>
       <a href="/manage/attendance/approvals/" class="nav-item"><i class="fas fa-clipboard-check" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Attendance Approvals</span></a>
+<a href="/manage/attendance/late/" class="nav-item"><i class="fas fa-user-clock" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Late Arrivals</span></a>
+<a href="/manage/attendance/rules/" class="nav-item"><i class="fas fa-sliders" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Attendance Rules</span></a>
       <a href="/attendance/team/" class="nav-item"><i class="fas fa-users-line" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Team View</span></a>
+      {% include 'base/_records_links.html' with links=records_nav.attendance %}
+      {% if records_nav.shifts %}
+      <div class="nav-section">Shifts</div>
+      {% include 'base/_records_links.html' with links=records_nav.shifts %}
+      {% endif %}
 
       <div class="nav-section">Leave Management</div>
       <a href="/manage/leaves/" class="nav-item"><i class="fas fa-calendar-days" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>All Leaves</span></a>
       <a href="/leave/requests/" class="nav-item"><i class="fas fa-check-double" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Approvals</span></a>
       <a href="/manage/leave-types/" class="nav-item"><i class="fas fa-list-check" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Leave Types</span></a>
       <a href="/leave/holidays/" class="nav-item"><i class="fas fa-umbrella-beach" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Holidays</span></a>
+      {% include 'base/_records_links.html' with links=records_nav.leave %}
+      {% if records_nav.approvals %}
+      <div class="nav-section">Approval Setup</div>
+      {% include 'base/_records_links.html' with links=records_nav.approvals %}
+      {% endif %}
 
       {% if user.can_manage_payroll %}
       <div class="nav-section">Payroll</div>
-      <a href="/manage/payroll/" class="nav-item"><i class="fas fa-money-bill-wave" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Payroll</span></a>
-      <a href="/manage/payroll/structures/" class="nav-item"><i class="fas fa-file-invoice-dollar" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Salary Structures</span></a>
+      <a href="/payroll/" class="nav-item"><i class="fas fa-money-bill-wave" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Payroll Dashboard</span></a>
+      <a href="/payroll/run/" class="nav-item"><i class="fas fa-play-circle" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Run Payroll</span></a>
+      <a href="/payroll/payslips/" class="nav-item"><i class="fas fa-file-invoice-dollar" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Payslips</span></a>
+      <a href="/manage/payroll/periods/" class="nav-item"><i class="fas fa-calendar-alt" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Payroll Periods</span></a>
+      <a href="/reports/payroll/" class="nav-item"><i class="fas fa-chart-line" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Payroll Reports</span></a>
+      <a href="/manage/payroll/components/" class="nav-item"><i class="fas fa-sliders-h" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Salary Components</span></a>
+      <a href="/manage/payroll/structures/" class="nav-item"><i class="fas fa-layer-group" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Salary Structures</span></a>
+      <a href="/manage/payroll/employee-salaries/" class="nav-item"><i class="fas fa-user-tag" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Employee Salaries</span></a>
+      {% include 'base/_records_links.html' with links=records_nav.payroll %}
       {% endif %}
 
       {% if user.can_access_reports %}
@@ -86,41 +162,29 @@
       <a href="/reports/attendance/" class="nav-item"><i class="fas fa-clock" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Attendance Reports</span></a>
       <a href="/reports/leave/" class="nav-item"><i class="fas fa-calendar-minus" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Leave Reports</span></a>
       <a href="/reports/employees/" class="nav-item"><i class="fas fa-users-gear" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Employee Reports</span></a>
-      {% if user.can_manage_payroll %}<a href="/reports/payroll/" class="nav-item"><i class="fas fa-coins" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Payroll Reports</span></a>{% endif %}
       {% endif %}
 
       {% if user.role == 'super_admin' or user.role == 'hr_admin' %}
       <div class="nav-section">Administration</div>
       <a href="/manage/" class="nav-item"><i class="fas fa-table-columns" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Admin Dashboard</span></a>
-      <a href="/manage/approval-flow/" class="nav-item"><i class="fas fa-route" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Approval Flow</span></a>
+      <a href="/manage/approvers/" class="nav-item"><i class="fas fa-user-check" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Approvers</span></a>
       <a href="/manage/users/" class="nav-item"><i class="fas fa-user-gear" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>User Management</span></a>
       <a href="/hr/audit-logs/" class="nav-item"><i class="fas fa-shield-halved" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Audit Logs</span></a>
+      {% include 'base/_records_links.html' with links=records_nav.administration %}
+      {% endif %}
+      {% if records_nav.system %}
+      <div class="nav-section">System</div>
+      {% include 'base/_records_links.html' with links=records_nav.system %}
       {% endif %}
 
       {% else %}
       <!-- ═══ EMPLOYEE / MANAGER PORTAL ═══ -->
 
-      <div class="nav-section">Attendance</div>
-      <a href="/attendance/" class="nav-item"><i class="fas fa-clock" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>My Attendance</span></a>
-      <a href="/attendance/clock/" class="nav-item"><i class="fas fa-fingerprint" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Clock In / Out</span></a>
-      {% if user.can_view_team_attendance %}
-      <a href="/attendance/team/" class="nav-item"><i class="fas fa-users-line" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Team Attendance</span></a>
-      <a href="/attendance/team/approvals/" class="nav-item"><i class="fas fa-clipboard-check" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Approve Punches</span></a>
+      {% if employee_menus %}
+      {% for m in employee_menus %}
+      <button type="button" class="nav-item fly-trigger" data-fly="fly-{{ m.key }}" aria-haspopup="true" aria-expanded="false" aria-controls="fly-{{ m.key }}"><i class="fas {{ m.icon }}" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>{{ m.title }}</span><i class="fas fa-chevron-right fly-chev" aria-hidden="true"></i></button>
+      {% endfor %}
       {% endif %}
-
-      <div class="nav-section">Leave</div>
-      <a href="/leave/" class="nav-item"><i class="fas fa-calendar-days" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>My Leave</span></a>
-      <a href="/leave/holidays/" class="nav-item"><i class="fas fa-umbrella-beach" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Holidays</span></a>
-      {% if user.can_approve_leaves %}
-      <a href="/leave/requests/" class="nav-item"><i class="fas fa-check-double" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Leave Requests</span></a>
-      {% endif %}
-
-      <div class="nav-section">Payroll</div>
-      <a href="/payroll/my-payslips/" class="nav-item"><i class="fas fa-file-invoice-dollar" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>My Payslips</span></a>
-
-      <div class="nav-section">Profile</div>
-      <a href="/employees/profile/" class="nav-item"><i class="fas fa-user-circle" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>My Profile</span></a>
-      <a href="/employees/documents/" class="nav-item"><i class="fas fa-folder-open" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Documents</span></a>
 
       {% endif %}
     </nav>
@@ -132,6 +196,31 @@
       </a>
     </div>
   </aside>
+
+  {% if employee_menus %}
+  <!-- Hover menus (Self Service, Leave, Time, PMS). Kept outside the sidebar so its slide transform cannot clip them. -->
+  {% for m in employee_menus %}
+  <div id="fly-{{ m.key }}" class="fly-panel" role="region" aria-label="{{ m.title }} menu" hidden>
+    <div class="fly-head">
+      <h2>{{ m.title }}</h2>
+      <label class="sr-only" for="fly-q-{{ m.key }}">Search {{ m.title }}</label>
+      <input id="fly-q-{{ m.key }}" class="fly-search" placeholder="Search…" autocomplete="off">
+      {% if m.home %}<a href="{{ m.home }}" class="fly-home">Open page</a>{% endif %}
+      <button type="button" class="fly-close" aria-label="Close menu"><i class="fas fa-xmark"></i></button>
+    </div>
+    <div class="fly-grid">
+      {% for g in m.groups %}
+      <section class="fly-group">
+        <h3><span class="fly-ic"><i class="fas {{ g.icon }}"></i></span>{{ g.title }}</h3>
+        {% if g.note %}<p class="fly-note">{{ g.note }}</p>{% endif %}
+        <ul>{% for l in g.links %}<li><a href="{{ l.url }}">{{ l.label }}</a></li>{% endfor %}</ul>
+      </section>
+      {% endfor %}
+    </div>
+    <p class="fly-empty" hidden>Nothing matches your search.</p>
+  </div>
+  {% endfor %}
+  {% endif %}
 
   <!-- MAIN -->
   <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;margin-left:0;" id="mainArea">
@@ -146,6 +235,8 @@
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
+        <label style="position:relative;display:block;" title="Search application functions"><i class="fas fa-search" style="position:absolute;left:11px;top:10px;color:#94A3B8;font-size:12px;"></i><input id="functionSearch" class="function-search" placeholder="Search functions..." autocomplete="off"></label>
+        <button id="themeToggle" type="button" onclick="toggleTheme()" title="Switch to dark theme" aria-label="Switch to dark theme"><i class="fas fa-moon" style="font-size:16px;"></i></button>
         <button onclick="showToast('No new notifications','info')" style="background:none;border:none;cursor:pointer;padding:7px;border-radius:7px;position:relative;color:#6B7280;">
           <i class="fas fa-bell" style="font-size:17px;"></i>
           <span style="position:absolute;top:6px;right:6px;width:7px;height:7px;background:#EF4444;border-radius:50%;border:1.5px solid #fff;"></span>
@@ -191,17 +282,129 @@ window.addEventListener('resize',()=>{sidebarOpen=window.innerWidth>=768;applySi
 applySidebar();
 // Active nav
 const path=window.location.pathname;
-document.querySelectorAll('.nav-item').forEach(item=>{const h=item.getAttribute('href');if(h&&(path===h||(h!=='/'&&path.startsWith(h))))item.classList.add('active');});
+// Highlight only the closest match (longest link that prefixes the current path).
+let bestNav=null,bestLen=-1;
+document.querySelectorAll('.nav-item').forEach(item=>{const h=item.getAttribute('href');if(h&&(path===h||(h!=='/'&&path.startsWith(h)))&&h.length>bestLen){bestNav=item;bestLen=h.length;}});
+bestNav?.classList.add('active');
+// Each sidebar module is a dropdown: closed by default, the module holding the
+// current page starts open, and opening one module closes the others.
+const MODULE_ICONS={'organisation':'fa-sitemap','attendance':'fa-clock','leave management':'fa-calendar-days','leave':'fa-calendar-days',
+  'payroll':'fa-money-bill-wave','reports':'fa-chart-bar','administration':'fa-user-shield','profile':'fa-user-circle',
+  'employee records':'fa-address-card','shifts':'fa-business-time','approval setup':'fa-diagram-project','system':'fa-server'};
+const navGroups=[];
+document.querySelectorAll('.sidebar-scroll .nav-section').forEach(section=>{
+  const details=document.createElement('details');
+  details.className='nav-group';
+  const summary=document.createElement('summary');
+  const name=section.textContent.trim();
+  section.textContent='';
+  section.insertAdjacentHTML('beforeend',`<i class="fas ${MODULE_ICONS[name.toLowerCase()]||'fa-folder'} mod-icon"></i><span></span><i class="fas fa-chevron-down mod-chev"></i>`);
+  section.querySelector('span').textContent=name;
+  section.parentNode.insertBefore(details,section); summary.appendChild(section); details.appendChild(summary);
+  let sibling=details.nextElementSibling;
+  while(sibling && !sibling.classList.contains('nav-section')){
+    const next=sibling.nextElementSibling; details.appendChild(sibling); sibling=next;
+  }
+  if(details.querySelector('.nav-item.active')){details.classList.add('has-active');details.open=true;}
+  details.addEventListener('toggle',()=>{
+    if(details.open && !navSearching) navGroups.forEach(g=>{if(g!==details)g.open=false;});
+  });
+  navGroups.push(details);
+});
+let navSearching=false;
+function resetNavGroups(){navGroups.forEach(g=>{g.open=g.classList.contains('has-active');});}
+// Employee hover menus: open on hover (or click/tap), close when the pointer leaves.
+(function(){
+  const triggers=[...document.querySelectorAll('.fly-trigger')];
+  if(!triggers.length) return;
+  let openId=null, closeTimer=null;
+  const trig=id=>document.querySelector('.fly-trigger[data-fly="'+id+'"]');
+  function show(id){
+    clearTimeout(closeTimer);
+    if(openId && openId!==id) hide(openId);
+    const p=document.getElementById(id); if(!p) return;
+    p.hidden=false; openId=id;
+    const t=trig(id); t.classList.add('fly-open'); t.setAttribute('aria-expanded','true');
+  }
+  function hide(id){
+    const p=document.getElementById(id); if(p) p.hidden=true;
+    const t=trig(id); if(t){t.classList.remove('fly-open'); t.setAttribute('aria-expanded','false');}
+    if(openId===id) openId=null;
+  }
+  const later=()=>{clearTimeout(closeTimer); closeTimer=setTimeout(()=>{if(openId) hide(openId);},220);};
+  triggers.forEach(t=>{
+    const id=t.dataset.fly;
+    const p=document.getElementById(id); if(!p) return;
+    t.addEventListener('mouseenter',()=>{ if(window.matchMedia('(hover:hover)').matches) show(id); });
+    t.addEventListener('mouseleave',later);
+    t.addEventListener('click',e=>{ e.preventDefault(); if(openId===id){hide(id);} else {show(id); const q=p.querySelector('.fly-search'); if(q) q.focus();} });
+    p.addEventListener('mouseenter',()=>clearTimeout(closeTimer));
+    p.addEventListener('mouseleave',later);
+    const closeBtn=p.querySelector('.fly-close'); if(closeBtn) closeBtn.addEventListener('click',()=>{hide(id); t.focus();});
+    const q=p.querySelector('.fly-search');
+    if(q) q.addEventListener('input',()=>{
+      const v=q.value.trim().toLowerCase(); let any=false;
+      p.querySelectorAll('.fly-group').forEach(g=>{
+        const inTitle=g.querySelector('h3').textContent.toLowerCase().includes(v);
+        let hit=false;
+        g.querySelectorAll('li').forEach(li=>{const m=!v||inTitle||li.textContent.toLowerCase().includes(v); li.hidden=!m; if(m) hit=true;});
+        if(!g.querySelector('li')) hit=!v||inTitle;
+        g.hidden=!hit; if(hit) any=true;
+      });
+      p.querySelector('.fly-empty').hidden=any;
+    });
+    // Highlight the module that holds the current page.
+    const here=location.pathname;
+    const owns=[...p.querySelectorAll('a')].some(a=>{const u=new URL(a.href,location.href);return u.pathname.length>1&&!u.pathname.startsWith('/api/')&&here.startsWith(u.pathname);});
+    if(owns) t.classList.add('active');
+  });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && openId){ const t=trig(openId); hide(openId); if(t) t.focus(); } });
+  document.addEventListener('click',e=>{ if(openId && !e.target.closest('.fly-panel') && !e.target.closest('.fly-trigger')) hide(openId); });
+})();
+const functionSearch=document.getElementById('functionSearch');
+functionSearch?.addEventListener('input',()=>{
+  const query=functionSearch.value.trim().toLowerCase();
+  navSearching=!!query;
+  document.querySelectorAll('.sidebar-scroll .nav-item').forEach(item=>{
+    const panel=item.dataset.fly?document.getElementById(item.dataset.fly):null;
+    const matches=!query||item.textContent.toLowerCase().includes(query)||!!(panel&&panel.textContent.toLowerCase().includes(query));
+    item.style.display=matches?'flex':'none';
+  });
+  if(!query){navGroups.forEach(g=>{g.style.display='';});resetNavGroups();return;}
+  // While searching, open only the modules that have a match.
+  navGroups.forEach(g=>{
+    const hit=[...g.querySelectorAll('.nav-item')].some(i=>i.style.display!=='none');
+    g.style.display=hit?'':'none'; g.open=hit;
+  });
+});
+// Keep the left navigation at its previous position across page loads.
+const sidebarScroll=document.querySelector('.sidebar-scroll');
+const sidebarScrollKey='ws-sidebar-scroll-'+({% if user.is_admin_portal %}'admin'{% else %}'employee'{% endif %});
+function saveSidebarScroll(){if(sidebarScroll)sessionStorage.setItem(sidebarScrollKey,String(sidebarScroll.scrollTop));}
+function restoreSidebarScroll(){
+  if(!sidebarScroll)return;
+  const saved=Number(sessionStorage.getItem(sidebarScrollKey));
+  if(Number.isFinite(saved))sidebarScroll.scrollTop=saved;
+}
+sidebarScroll?.addEventListener('scroll',saveSidebarScroll,{passive:true});
+document.querySelectorAll('.nav-item').forEach(item=>item.addEventListener('click',saveSidebarScroll));
+window.addEventListener('beforeunload',saveSidebarScroll);
+requestAnimationFrame(()=>requestAnimationFrame(restoreSidebarScroll));
 // Toast
 function showToast(msg,type='info'){
   const c={success:{bg:'#D1FAE5',border:'#6EE7B7',color:'#065F46',icon:'fa-check-circle'},error:{bg:'#FEE2E2',border:'#FCA5A5',color:'#991B1B',icon:'fa-exclamation-circle'},warning:{bg:'#FEF3C7',border:'#FDE68A',color:'#92400E',icon:'fa-exclamation-triangle'},info:{bg:'#DBEAFE',border:'#93C5FD',color:'#1E40AF',icon:'fa-info-circle'}}[type]||{bg:'#DBEAFE',border:'#93C5FD',color:'#1E40AF',icon:'fa-info-circle'};
+  if(document.documentElement.getAttribute('data-theme')==='dark'){
+    Object.assign(c,{success:{bg:'#12352A',border:'#1F5C46',color:'#8CF0C4'},error:{bg:'#3A1C22',border:'#6B2A35',color:'#FFB0B0'},warning:{bg:'#3A2C10',border:'#6B5119',color:'#FFD58F'},info:{bg:'#16274A',border:'#2A4580',color:'#A9C4FF'}}[type]||{bg:'#16274A',border:'#2A4580',color:'#A9C4FF'});
+  }
   const t=document.createElement('div');
+  t.dataset.toast='1';
   t.style.cssText=`padding:11px 14px;background:${c.bg};border:1px solid ${c.border};color:${c.color};border-radius:10px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;box-shadow:0 4px 12px rgba(0,0,0,.1);min-width:220px;max-width:360px;`;
   t.innerHTML=`<i class="fas ${c.icon}"></i><span>${msg}</span>`;
   document.getElementById('toastContainer').appendChild(t);
   setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300);},4000);
 }
 window.showToast=showToast;
+(function(){const b=document.getElementById('themeToggle');if(b&&document.documentElement.getAttribute('data-theme')==='dark'){b.querySelector('i').className='fas fa-sun';b.title=b.ariaLabel='Switch to light theme';}})();
 </script>
 {% block extra_js %}{% endblock %}
 

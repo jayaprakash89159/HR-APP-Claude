@@ -33,7 +33,7 @@ class ManualAttendanceMarkView(APIView):
 
         employee_id = request.data.get('employee_id')
         employee_code = request.data.get('employee_code')
-        attendance_date = request.data.get('date') or timezone.now().date().isoformat()
+        attendance_date = request.data.get('date') or timezone.localdate().isoformat()
         status = request.data.get('status', 'present')
 
         if employee_id:
@@ -117,8 +117,8 @@ class ManualAttendanceMarkView(APIView):
             'date': att_date.isoformat(),
             'status': attendance.status,
             'approval_status': attendance.approval_status,
-            'clock_in': attendance.clock_in.isoformat() if attendance.clock_in else None,
-            'clock_out': attendance.clock_out.isoformat() if attendance.clock_out else None,
+            'clock_in': timezone.localtime(attendance.clock_in).isoformat() if attendance.clock_in else None,
+            'clock_out': timezone.localtime(attendance.clock_out).isoformat() if attendance.clock_out else None,
             'message': 'Attendance marked successfully by manager/HR'
         }, status=201 if created else 200)
 
@@ -137,7 +137,7 @@ class ClockInView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         # Check if already clocked in today
@@ -175,6 +175,7 @@ class ClockInView(APIView):
         # Every fresh punch needs admin/manager approval before it
         # counts toward attendance reports.
         attendance.approval_status = 'pending'
+        attendance.approval_level = 1
         attendance.approved_by = None
         attendance.approved_at = None
 
@@ -193,19 +194,14 @@ class ClockInView(APIView):
             except Exception as e:
                 pass  # Photo optional — don't fail clock-in
 
-        # Calculate late minutes
-        if employee.shift_assignments.filter(is_active=True).exists():
-            shift = employee.shift_assignments.filter(is_active=True).first().shift
-            shift_start = datetime.combine(today, shift.start_time)
-            shift_start = timezone.make_aware(shift_start)
-            grace = timezone.timedelta(minutes=shift.grace_period_minutes)
-
-            if now > (shift_start + grace):
-                late_mins = int((now - shift_start).total_seconds() / 60)
-                attendance.late_minutes = max(0, late_mins - shift.grace_period_minutes)
-                if attendance.late_minutes > 0:
-                    attendance.status = 'late_mark'
-
+        # Late minutes and the month's late number; the day stays 'pending'
+        # until both punches are approved.
+        from apps.attendance import rules
+        attendance.clock_in_approved = False
+        attendance.late_penalty = ''
+        attendance.late_decided_by = None
+        attendance.late_decided_at = None
+        rules.on_punch(attendance)
         attendance.save()
 
         # Create swipe log
@@ -222,7 +218,7 @@ class ClockInView(APIView):
         return Response({
             'success': True,
             'message': 'Clocked in successfully — pending approval',
-            'clock_in': attendance.clock_in.isoformat(),
+            'clock_in': timezone.localtime(attendance.clock_in).isoformat(),
             'within_geofence': within_geofence,
             'late_minutes': attendance.late_minutes,
             'status': attendance.status,
@@ -262,7 +258,7 @@ class ClockOutView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         try:
@@ -309,29 +305,14 @@ class ClockOutView(APIView):
         # Clock-out is a fresh punch too — re-queue for approval so the
         # approver reviews the completed day (in + out + final hours).
         attendance.approval_status = 'pending'
+        attendance.approval_level = 1
         attendance.approved_by = None
         attendance.approved_at = None
-        attendance.status = 'absent'
 
-        # Calculate working hours
-        total_mins = int((now - attendance.clock_in).total_seconds() / 60)
-        attendance.total_working_minutes = total_mins
-        attendance.effective_working_minutes = total_mins - attendance.total_break_minutes
-
-        # Check if half day
-        if employee.shift_assignments.filter(is_active=True).exists():
-            shift = employee.shift_assignments.filter(is_active=True).first().shift
-            half_day_mins = float(shift.minimum_hours) * 60
-            full_day_mins = float(shift.full_day_hours) * 60
-            if attendance.effective_working_minutes < half_day_mins:
-                attendance.status = 'absent'
-            elif attendance.effective_working_minutes < full_day_mins:
-                attendance.status = 'half_day'
-
-            # Calculate overtime
-            if attendance.effective_working_minutes > full_day_mins:
-                attendance.overtime_minutes = attendance.effective_working_minutes - int(full_day_mins)
-
+        # Hours, overtime and early leaving; the status is decided when both
+        # punches are approved (see apps.attendance.rules.finalize).
+        from apps.attendance import rules
+        rules.on_punch(attendance)
         attendance.save()
 
         SwipeLog.objects.create(
@@ -347,7 +328,7 @@ class ClockOutView(APIView):
         return Response({
             'success': True,
             'message': 'Clocked out successfully — pending approval',
-            'clock_out': attendance.clock_out.isoformat(),
+            'clock_out': timezone.localtime(attendance.clock_out).isoformat(),
             'working_hours': attendance.working_hours_display,
             'total_working_minutes': attendance.total_working_minutes,
             'overtime_minutes': attendance.overtime_minutes,
@@ -369,7 +350,7 @@ class BreakInView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         try:
@@ -396,7 +377,7 @@ class BreakInView(APIView):
             is_processed=True,
         )
 
-        return Response({'success': True, 'message': 'Break started', 'break_in': attendance.break_in.isoformat()})
+        return Response({'success': True, 'message': 'Break started', 'break_in': timezone.localtime(attendance.break_in).isoformat()})
 
 
 @extend_schema(request=None, responses=None)
@@ -413,7 +394,7 @@ class BreakOutView(APIView):
         except Exception:
             return Response({'error': 'Employee profile not found'}, status=400)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         try:
@@ -450,10 +431,38 @@ class BreakOutView(APIView):
         return Response({
             'success': True,
             'message': 'Break ended',
-            'break_out': attendance.break_out.isoformat(),
+            'break_out': timezone.localtime(attendance.break_out).isoformat(),
             'break_duration_minutes': break_minutes,
             'total_break_minutes': attendance.total_break_minutes,
         })
+
+
+def decide_attendance(attendance, user, decision, remarks=''):
+    """Record one approver's decision on a pending punch. An approval at a
+    non-final stage moves it to the next stage and leaves it pending."""
+    from apps.workflow import approvers
+    now = timezone.now()
+    attendance.approved_by = user
+    attendance.approved_at = now
+    attendance.approval_remarks = remarks
+    if decision == 'approved':
+        next_level, is_final = approvers.next_level_after_approval(
+            attendance.employee, 'attendance', attendance.approval_level)
+        if is_final:
+            from apps.attendance import rules
+            attendance.approval_status = 'approved'
+            attendance.clock_in_approved = True
+            # Present / late / half day / absent only once in and out are both approved.
+            rules.finalize(attendance)
+        else:
+            attendance.approval_level = next_level
+    else:
+        attendance.approval_status = 'rejected'
+        # A rejected punch should not silently read as a normal absence
+        # in reports - mark it explicitly so HR can see it was disputed.
+        attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
+            f"Rejected by {user.email} on {now.strftime('%Y-%m-%d %H:%M')}: {remarks}"
+    attendance.save()
 
 
 class AttendanceViewSet(viewsets.ModelViewSet):
@@ -523,7 +532,7 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         """Get today's attendance for current user"""
         try:
             employee = request.user.employee_profile
-            today = timezone.now().date()
+            today = timezone.localdate()
             attendance = Attendance.objects.filter(employee=employee, date=today).first()
             if attendance:
                 from apps.attendance.serializers import AttendanceSerializer
@@ -578,19 +587,18 @@ class AttendanceViewSet(viewsets.ModelViewSet):
     def pending_approvals(self, request):
         """List punches awaiting approval — for managers/HR/admin."""
         user = request.user
-        if not (user.is_manager or user.is_reporting_manager or user.is_project_manager
-                or user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor')):
+        from apps.workflow import approvers
+        is_hr_viewer = user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor')
+        if not (is_hr_viewer or approvers.is_assigned_approver(user)):
             return Response({'error': 'Permission denied'}, status=403)
 
         qs = Attendance.objects.filter(approval_status='pending').select_related('employee', 'employee__department')
-
-        if not user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor'):
-            try:
-                manager_emp = user.employee_profile
-                team_ids = Employee.objects.filter(reporting_manager=manager_emp).values_list('id', flat=True)
-                qs = qs.filter(employee_id__in=team_ids)
-            except Exception:
-                return Response([])
+        if user.has_role('auditor'):
+            pass  # read-only view of every pending punch
+        elif is_hr_viewer:
+            qs = qs.filter(approvers.hr_queue_q(user, 'attendance', 'approval_level'))
+        else:
+            qs = qs.filter(approvers.approver_queue_q(user, 'attendance', 'approval_level'))
 
         qs = qs.order_by('-date', '-clock_in')[:200]
         data = [{
@@ -600,8 +608,8 @@ class AttendanceViewSet(viewsets.ModelViewSet):
             'employee_code': a.employee.employee_code,
             'department': a.employee.department.name if a.employee.department else None,
             'date': a.date.isoformat(),
-            'clock_in': a.clock_in.isoformat() if a.clock_in else None,
-            'clock_out': a.clock_out.isoformat() if a.clock_out else None,
+            'clock_in': timezone.localtime(a.clock_in).isoformat() if a.clock_in else None,
+            'clock_out': timezone.localtime(a.clock_out).isoformat() if a.clock_out else None,
             'effective_working_minutes': a.effective_working_minutes,
             'status': a.status,
             'clock_in_within_geofence': a.clock_in_within_geofence,
@@ -619,42 +627,29 @@ class AttendanceViewSet(viewsets.ModelViewSet):
     def approve(self, request, pk=None):
         """Approve or reject a single attendance punch."""
         user = request.user
-        if not (user.is_manager or user.is_reporting_manager or user.is_project_manager
-                or user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor')):
-            return Response({'error': 'Permission denied'}, status=403)
-
         try:
             attendance = Attendance.objects.select_related('employee').get(id=pk)
         except Attendance.DoesNotExist:
             return Response({'error': 'Attendance record not found'}, status=404)
 
-        # Managers can only act on their own team's punches
-        if not user.has_role('super_admin', 'hr_admin', 'hr_executive', 'auditor'):
-            try:
-                manager_emp = user.employee_profile
-                if attendance.employee.reporting_manager_id != manager_emp.id:
-                    return Response({'error': 'You can only approve your own team\u2019s attendance'}, status=403)
-            except Exception:
-                return Response({'error': 'Permission denied'}, status=403)
+        if attendance.employee.user_id == user.id:
+            return Response({'error': 'You cannot approve your own attendance'}, status=403)
+        if attendance.approval_status != 'pending':
+            return Response({'error': f'Attendance is already {attendance.approval_status}'}, status=409)
+
+        # Who may act comes from the employee's approval chain. Auditors never can.
+        from apps.workflow import approvers
+        stage, _ = approvers.stage_at(attendance.employee, 'attendance', attendance.approval_level)
+        if not approvers.can_act(user, attendance.employee, stage):
+            return Response({'error': approvers.deny_message(stage)}, status=403)
 
         decision = request.data.get('decision')
         if decision not in ('approved', 'rejected'):
             return Response({'error': "decision must be 'approved' or 'rejected'"}, status=400)
 
-        attendance.approval_status = decision
-        attendance.approved_by = user
-        attendance.approved_at = timezone.now()
-        attendance.approval_remarks = request.data.get('remarks', '')
-
-        if decision == 'approved' and attendance.clock_in and attendance.clock_out:
-            attendance.status = 'present'
-
-        if decision == 'rejected':
-            # A rejected punch should not silently read as a normal absence
-            # in reports — mark it explicitly so HR can see it was disputed.
-            attendance.admin_remarks = (attendance.admin_remarks + '\n' if attendance.admin_remarks else '') + \
-                f"Rejected by {user.email} on {timezone.now().strftime('%Y-%m-%d %H:%M')}: {attendance.approval_remarks}"
-        attendance.save(update_fields=['approval_status', 'approved_by', 'approved_at', 'approval_remarks', 'admin_remarks'])
+        decide_attendance(attendance, user, decision, request.data.get('remarks', ''))
+        if attendance.approval_status == 'pending':
+            decision = 'approved at this stage'
 
         from apps.attendance.serializers import AttendanceSerializer
         return Response({

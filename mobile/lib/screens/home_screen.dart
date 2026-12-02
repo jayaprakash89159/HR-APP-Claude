@@ -7,6 +7,8 @@ import '../services/attendance_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/stat_card.dart';
 import '../widgets/leave_balance_card.dart';
+import '../utils/time_format.dart';
+import '../widgets/spine_tiles.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -67,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             radius: 24,
                             backgroundColor: Colors.white.withOpacity(0.2),
                             child: Text(
-                              (user?['first_name'] ?? 'U').substring(0, 1).toUpperCase(),
+                              ((user?['first_name'] as String?)?.trim().isNotEmpty == true ? (user!['first_name'] as String).trim()[0] : ((user?['email'] as String?)?.isNotEmpty == true ? (user!['email'] as String)[0] : 'U')).toUpperCase(),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,
@@ -223,9 +225,9 @@ class _AttendanceClockCard extends StatelessWidget {
           // Clock In/Out times
           Row(
             children: [
-              _TimeInfo(label: 'In', time: clockIn != null ? DateFormat('HH:mm').format(DateTime.parse(clockIn)) : '--:--', color: AppTheme.secondary),
+              _TimeInfo(label: 'In', time: formatApiTime(clockIn), color: AppTheme.secondary),
               Container(width: 1, height: 32, color: Colors.white12, margin: const EdgeInsets.symmetric(horizontal: 16)),
-              _TimeInfo(label: 'Out', time: clockOut != null ? DateFormat('HH:mm').format(DateTime.parse(clockOut)) : '--:--', color: AppTheme.danger),
+              _TimeInfo(label: 'Out', time: formatApiTime(clockOut), color: AppTheme.danger),
               Container(width: 1, height: 32, color: Colors.white12, margin: const EdgeInsets.symmetric(horizontal: 16)),
               _TimeInfo(
                 label: 'Hours',
@@ -436,10 +438,10 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actions = [
-      {'icon': Icons.beach_access_rounded, 'label': 'Apply Leave', 'color': AppTheme.primary, 'route': '/leave/apply'},
-      {'icon': Icons.work_outline_rounded, 'label': 'On Duty', 'color': AppTheme.secondary, 'route': '/od/apply'},
-      {'icon': Icons.schedule_rounded, 'label': 'Short Leave', 'color': AppTheme.accent, 'route': '/short-leave'},
-      {'icon': Icons.receipt_long_rounded, 'label': 'Payslips', 'color': const Color(0xFF8B5CF6), 'route': '/payslips'},
+      {'icon': Icons.beach_access_rounded, 'label': 'Apply Leave', 'color': AppTheme.primary, 'route': 'screen:leave'},
+      {'icon': Icons.work_outline_rounded, 'label': 'On Duty', 'color': AppTheme.secondary, 'route': 'form:od'},
+      {'icon': Icons.schedule_rounded, 'label': 'Short Leave', 'color': AppTheme.accent, 'route': 'form:short_time_off'},
+      {'icon': Icons.credit_card_rounded, 'label': 'Missed Punch', 'color': const Color(0xFF8B5CF6), 'route': 'form:swipe'},
     ];
 
     return Column(
@@ -451,7 +453,7 @@ class _QuickActions extends StatelessWidget {
           children: actions.map((action) {
             return Expanded(
               child: GestureDetector(
-                onTap: () {}, // Navigate
+                onTap: () => openRoute(context, action['route'] as String),
                 child: Container(
                   margin: const EdgeInsets.only(right: 8),
                   padding: const EdgeInsets.all(14),

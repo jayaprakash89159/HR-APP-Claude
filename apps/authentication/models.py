@@ -74,6 +74,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
     def save(self, *args, **kwargs):
+        # Login lowercases what is typed, so the stored email must be lowercase
+        # too; otherwise "Name@company.com" can never sign in.
+        if self.email:
+            self.email = self.email.strip().lower()
         if not self.username:
             self.username = self.email.split('@')[0]
         super().save(*args, **kwargs)
@@ -162,7 +166,14 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def can_approve_leaves(self):
-        return self.role in self.MANAGER_ROLES or self.role in self.HR_ROLES or self.role == 'super_admin'
+        return (self.role in self.MANAGER_ROLES or self.role in self.HR_ROLES or self.role == 'super_admin'
+                or self.is_approver)
+
+    @property
+    def is_approver(self):
+        """Named in someone's approval chain (or is someone's reporting manager)."""
+        from apps.workflow.approvers import is_assigned_approver
+        return is_assigned_approver(self)
 
     def has_role(self, *roles):
         return self.role in set(roles)

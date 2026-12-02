@@ -1,0 +1,19 @@
+{% extends "base/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ emp.get_full_name }} · {{ emp.employee_code }}{% endblock %}
+{% block content %}
+{% include "self_service/_crumb.html" with crumb=title %}
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" style="max-width:900px;">
+  <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+    <h2 class="font-semibold text-gray-900">{{ title }} details</h2>
+    {% if can_edit %}<a href="/me/{{ section }}/edit/" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"><i class="fas fa-pen mr-1"></i>{{ edit_label|default:"Edit" }}</a>{% endif %}
+  </div>
+  <dl class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));">
+    {% for label, value in rows %}
+    <div class="px-5 py-3 border-b border-gray-100"><dt class="text-xs font-semibold text-gray-500">{{ label }}</dt><dd class="text-sm text-gray-900 mt-0.5" style="word-break:break-word;white-space:pre-line;">{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% if note %}<p class="px-5 py-3 text-xs text-gray-500 bg-gray-50"><i class="fas fa-circle-info mr-1"></i>{{ note }}</p>{% endif %}
+</div>
+{% endblock %}

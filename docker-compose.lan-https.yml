@@ -1,0 +1,12 @@
+# Local-network HTTPS for testing the mobile web app on phones (camera/GPS
+# need HTTPS in browsers). Self-signed; not for production.
+#   sh scripts/make_lan_cert.sh <LAN-IP>
+#   docker compose -f docker-compose.yml -f docker-compose.lan-https.yml up -d nginx
+# Add https://<LAN-IP> to EXTRA_CSRF_TRUSTED_ORIGINS in .env for web-portal logins.
+services:
+  nginx:
+    ports:
+      - "${WS_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/lan-https.conf:/etc/nginx/extra/lan-https.conf:ro
+      - ./nginx/lan-certs:/etc/nginx/lan-certs:ro

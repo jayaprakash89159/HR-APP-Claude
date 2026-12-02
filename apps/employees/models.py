@@ -181,13 +181,13 @@ class Employee(models.Model):
 
     @property
     def age(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         dob = self.date_of_birth
         return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
 
     @property
     def years_of_service(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         joined = self.joining_date
         return today.year - joined.year - ((today.month, today.day) < (joined.month, joined.day))
 
@@ -311,3 +311,298 @@ class EmployeeSkill(models.Model):
 
     class Meta:
         db_table = 'hr_employee_skills'
+
+
+class EmployeeOffer(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('sent', 'Sent'), ('accepted', 'Accepted'), ('declined', 'Declined'), ('expired', 'Expired')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='offers')
+    offer_number = models.CharField(max_length=30, unique=True)
+    position_title = models.CharField(max_length=200)
+    offered_ctc = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    joining_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='draft')
+    sent_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    declined_reason = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_offers'
+        ordering = ['-created_at']
+
+
+class EmployeeOnboarding(models.Model):
+    STATUS_CHOICES = [('not_started', 'Not Started'), ('in_progress', 'In Progress'), ('blocked', 'Blocked'), ('completed', 'Completed'), ('cancelled', 'Cancelled')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name='onboarding')
+    offer = models.ForeignKey(EmployeeOffer, null=True, blank=True, on_delete=models.SET_NULL, related_name='onboardings')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='not_started')
+    target_completion_date = models.DateField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='owned_onboardings')
+    checklist = models.JSONField(default=dict, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hr_employee_onboardings'
+
+
+class EmployeeKYCCheck(models.Model):
+    STATUS_CHOICES = [('pending', 'Pending'), ('submitted', 'Submitted'), ('verified', 'Verified'), ('rejected', 'Rejected')]
+    DOCUMENT_CHOICES = [('pan', 'PAN'), ('aadhaar', 'Aadhaar'), ('passport', 'Passport'), ('address', 'Address Proof'), ('other', 'Other')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='kyc_checks')
+    document_type = models.CharField(max_length=20, choices=DOCUMENT_CHOICES)
+    document_reference = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='pending')
+    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='verified_kyc_checks')
+    verified_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_kyc_checks'
+        unique_together = [('employee', 'document_type')]
+
+
+class EmployeeDocument(models.Model):
+    STATUS_CHOICES = [('requested', 'Requested'), ('submitted', 'Submitted'), ('approved', 'Approved'), ('rejected', 'Rejected')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='lifecycle_documents')
+    document_type = models.CharField(max_length=50)
+    file = models.FileField(upload_to='employees/lifecycle_documents/', null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='requested')
+    required = models.BooleanField(default=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_remarks = models.TextField(blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_lifecycle_documents'
+        ordering = ['employee', 'document_type']
+
+
+class EmployeeMovement(models.Model):
+    MOVEMENT_CHOICES = [('promotion', 'Promotion'), ('transfer', 'Transfer'), ('designation_change', 'Designation Change'), ('salary_revision', 'Salary Revision')]
+    STATUS_CHOICES = [('draft', 'Draft'), ('pending_approval', 'Pending Approval'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('applied', 'Applied')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='movements')
+    movement_type = models.CharField(max_length=25, choices=MOVEMENT_CHOICES)
+    effective_date = models.DateField()
+    from_department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name='outgoing_movements')
+    to_department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name='incoming_movements')
+    from_designation = models.ForeignKey(Designation, null=True, blank=True, on_delete=models.PROTECT, related_name='previous_movements')
+    to_designation = models.ForeignKey(Designation, null=True, blank=True, on_delete=models.PROTECT, related_name='new_movements')
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_employee_movements')
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='created_employee_movements')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_employee_movements'
+        ordering = ['-effective_date']
+
+
+class EmployeeExit(models.Model):
+    STATUS_CHOICES = [('initiated', 'Initiated'), ('notice_period', 'Notice Period'), ('clearance', 'Clearance'), ('settlement_pending', 'Settlement Pending'), ('closed', 'Closed'), ('cancelled', 'Cancelled')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name='exit_case')
+    resignation_date = models.DateField()
+    requested_last_working_day = models.DateField(null=True, blank=True)
+    approved_last_working_day = models.DateField(null=True, blank=True)
+    exit_type = models.CharField(max_length=30, default='resignation')
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='initiated')
+    clearance_checklist = models.JSONField(default=dict, blank=True)
+    exit_interview_notes = models.TextField(blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_exits')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hr_employee_exits'
+
+
+class EmployeeFinalSettlement(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('pending_approval', 'Pending Approval'), ('approved', 'Approved'), ('paid', 'Paid'), ('disputed', 'Disputed')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    exit_case = models.OneToOneField(EmployeeExit, on_delete=models.CASCADE, related_name='final_settlement')
+    payable_salary = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    leave_encashment = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    gratuity = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    statutory_deductions = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0,
+        help_text='PF, ESI, PT, LWF and TDS on the final month salary paid through the settlement.')
+    notice_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    loan_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    other_adjustments = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    net_payable = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_final_settlements')
+    paid_at = models.DateTimeField(null=True, blank=True)
+    payment_reference = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SelfServiceRequest(models.Model):
+    """A request an employee raises to HR from Self Service (e.g. confirmation)."""
+    TYPE_CHOICES = [('confirmation', 'Confirmation'), ('profile_correction', 'Profile Correction'), ('other', 'Other')]
+    STATUS_CHOICES = [('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('cancelled', 'Cancelled')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='self_service_requests')
+    request_type = models.CharField(max_length=30, choices=TYPE_CHOICES)
+    message = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='pending')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='reviewed_self_service_requests')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_self_service_requests'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.employee} - {self.get_request_type_display()} ({self.status})'
+
+
+class ReviewedRequest(models.Model):
+    """Common status/review fields for requests HR decides in the Request Inbox."""
+    STATUS_CHOICES = [('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('cancelled', 'Cancelled')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='pending')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='+')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+        ordering = ['-created_at']
+
+
+# ── Profile records shown on the mobile Self Service / Quick Info screens ────
+
+class EmployeeLanguage(models.Model):
+    PROFICIENCY = [('basic', 'Basic'), ('conversational', 'Conversational'), ('fluent', 'Fluent'), ('native', 'Native')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='languages')
+    language = models.CharField(max_length=50)
+    can_read = models.BooleanField(default=True)
+    can_write = models.BooleanField(default=True)
+    can_speak = models.BooleanField(default=True)
+    proficiency = models.CharField(max_length=15, choices=PROFICIENCY, default='fluent')
+
+    class Meta:
+        db_table = 'hr_employee_languages'
+        ordering = ['language']
+
+    def __str__(self):
+        return f'{self.employee} - {self.language}'
+
+
+class EmployeeSocialProfile(models.Model):
+    PLATFORMS = [('linkedin', 'LinkedIn'), ('github', 'GitHub'), ('twitter', 'X / Twitter'), ('facebook', 'Facebook'),
+                 ('instagram', 'Instagram'), ('website', 'Website / blog'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='social_profiles')
+    platform = models.CharField(max_length=15, choices=PLATFORMS)
+    url = models.URLField(max_length=300, verbose_name='Profile link')
+
+    class Meta:
+        db_table = 'hr_employee_social_profiles'
+        ordering = ['platform']
+
+    def __str__(self):
+        return f'{self.employee} - {self.get_platform_display()}'
+
+
+class EmployeeImmigration(models.Model):
+    DOC_TYPES = [('visa', 'Visa'), ('work_permit', 'Work permit'), ('residence_permit', 'Residence permit'),
+                 ('oci', 'OCI / PIO card'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='immigration_documents')
+    document_type = models.CharField(max_length=20, choices=DOC_TYPES, default='visa')
+    country = models.CharField(max_length=60)
+    document_number = models.CharField(max_length=50)
+    visa_category = models.CharField(max_length=60, blank=True, help_text='e.g. H-1B, B1/B2, Schengen C')
+    issue_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    remarks = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        db_table = 'hr_employee_immigration'
+        ordering = ['-expiry_date']
+
+    def __str__(self):
+        return f'{self.employee} - {self.get_document_type_display()} {self.country}'
+
+
+class EmployeeAsset(models.Model):
+    """Company property issued to an employee; maintained by HR/IT."""
+    ASSET_TYPES = [('laptop', 'Laptop'), ('desktop', 'Desktop'), ('mobile', 'Mobile phone'), ('sim', 'SIM card'),
+                   ('id_card', 'ID / access card'), ('vehicle', 'Vehicle'), ('tools', 'Tools / equipment'),
+                   ('furniture', 'Furniture'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='assets')
+    asset_type = models.CharField(max_length=15, choices=ASSET_TYPES)
+    name = models.CharField(max_length=120, help_text='e.g. Dell Latitude 5440')
+    asset_code = models.CharField(max_length=50, blank=True, verbose_name='Asset tag / serial no.')
+    issued_on = models.DateField()
+    returned_on = models.DateField(null=True, blank=True)
+    condition = models.CharField(max_length=60, blank=True)
+    remarks = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        db_table = 'hr_employee_assets'
+        ordering = ['returned_on', '-issued_on']
+
+    def __str__(self):
+        return f'{self.name} ({self.employee})'
+
+
+class CompanyPolicy(models.Model):
+    """HR policies employees can read on the portal and the app."""
+    CATEGORIES = [('hr', 'HR'), ('leave', 'Leave & attendance'), ('travel', 'Travel & expenses'), ('it', 'IT & security'),
+                  ('conduct', 'Code of conduct'), ('safety', 'Health & safety'), ('other', 'Other')]
+    title = models.CharField(max_length=150)
+    category = models.CharField(max_length=15, choices=CATEGORIES, default='hr')
+    summary = models.TextField(blank=True, help_text='Short text shown in the app')
+    document = models.FileField(upload_to='policies/', null=True, blank=True)
+    effective_from = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hr_company_policies'
+        ordering = ['category', 'title']
+        verbose_name_plural = 'Company policies'
+
+    def __str__(self):
+        return self.title
+
+
+class ReimbursementClaim(ReviewedRequest):
+    """Expense claim; on HR approval it is paid with the next salary (non-taxable)."""
+    CLAIM_TYPES = [('travel', 'Travel'), ('food', 'Food'), ('fuel', 'Fuel / conveyance'), ('medical', 'Medical'),
+                   ('phone', 'Phone / internet'), ('accommodation', 'Accommodation'), ('other', 'Other')]
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='reimbursement_claims')
+    claim_type = models.CharField(max_length=15, choices=CLAIM_TYPES)
+    expense_date = models.DateField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    description = models.CharField(max_length=300)
+    receipt = models.FileField(upload_to='reimbursements/', null=True, blank=True)
+
+    class Meta(ReviewedRequest.Meta):
+        db_table = 'hr_reimbursement_claims'
+
+    def __str__(self):
+        return f'{self.employee} {self.get_claim_type_display()} ₹{self.amount} ({self.status})'

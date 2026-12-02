@@ -16,6 +16,10 @@ app.conf.beat_schedule = {
         'task': 'apps.attendance.tasks.auto_punch_out',
         'schedule': crontab(hour=23, minute=59),
     },
+    'monthly-leave-accrual': {
+        'task': 'apps.leave_management.tasks.monthly_leave_accrual',
+        'schedule': crontab(day_of_month=1, hour=0, minute=30),
+    },
     'birthday-notifications': {
         'task': 'apps.notifications.tasks.send_birthday_notifications',
         'schedule': crontab(hour=9, minute=0),

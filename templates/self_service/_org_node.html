@@ -1,0 +1,9 @@
+<li class="oc-node" data-name="{{ n.p.get_full_name|lower }} {{ n.p.designation.name|lower }} {{ n.p.department.name|lower }}">
+  {% if n.kids %}<details open><summary class="flex items-center gap-2 py-1 cursor-pointer">{% else %}<div class="flex items-center gap-2 py-1 pl-4">{% endif %}
+    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold {% if n.me %}bg-blue-600 text-white{% else %}bg-gray-100 text-gray-700{% endif %}">{{ n.p.first_name|first|upper }}{{ n.p.last_name|first|upper }}</span>
+    <span class="text-sm {% if n.me %}font-bold text-blue-600{% else %}text-gray-900 font-semibold{% endif %}">{{ n.p.get_full_name }}{% if n.me %} (you){% endif %}</span>
+    <span class="text-xs text-gray-500">{{ n.p.designation.name|default:"" }}{% if n.p.department %} · {{ n.p.department.name }}{% endif %}{% if n.kids %} · {{ n.kids|length }} report{{ n.kids|length|pluralize }}{% endif %}</span>
+  {% if n.kids %}</summary>
+  <ul class="ml-4 pl-4 border-l border-gray-200">{% for n in n.kids %}{% include "self_service/_org_node.html" %}{% endfor %}</ul>
+  </details>{% else %}</div>{% endif %}
+</li>

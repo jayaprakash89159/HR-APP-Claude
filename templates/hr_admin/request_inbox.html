@@ -1,0 +1,39 @@
+{% extends "base/base.html" %}
+{% block title %}Request Inbox{% endblock %}
+{% block page_title %}Request Inbox{% endblock %}
+{% block page_subtitle %}{{ total }} employee request{{ total|pluralize }} waiting for HR{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <div class="flex flex-wrap gap-2" role="tablist">
+    {% for t in tabs %}
+    <a href="?kind={{ t.key }}" class="px-3 py-2 rounded-lg text-sm font-semibold {% if t.key == kind %}bg-blue-600 text-white{% else %}bg-white border border-gray-200 text-gray-700{% endif %}">{{ t.label }}{% if t.count %} <span class="ml-1 px-1.5 py-0.5 rounded-full text-xs {% if t.key == kind %}bg-white text-blue-700{% else %}bg-yellow-100 text-yellow-800{% endif %}">{{ t.count }}</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-5 py-4 border-b border-gray-100"><h2 class="font-semibold text-gray-900">{{ label }} requests</h2></div>
+    {% if rows %}
+    <ul class="divide-y divide-gray-100">
+      {% for r in rows %}
+      <li class="px-5 py-4 flex flex-wrap items-start justify-between gap-4">
+        <div class="text-sm min-w-0" style="flex:1 1 320px;">
+          <p class="font-semibold text-gray-900">{{ r.name }} <span class="text-xs text-gray-500 font-normal">{{ r.code }} · raised {{ r.when|date:"d M Y" }}</span></p>
+          <p class="text-gray-700 mt-0.5" style="word-break:break-word;">{{ r.detail }}</p>
+        </div>
+        {% if r.own %}<span class="text-xs text-gray-500">Your own request — another HR user decides it.</span>
+        {% else %}
+        <form method="post" class="flex flex-wrap items-center gap-2">{% csrf_token %}
+          <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="pk" value="{{ r.pk }}">
+          <label class="sr-only" for="rm-{{ r.pk }}">Remarks</label>
+          <input id="rm-{{ r.pk }}" name="remarks" class="ws-input" style="width:200px" placeholder="Remarks (optional)">
+          <button name="decision" value="approved" class="px-3 py-2 rounded-lg bg-green-600 text-white text-xs font-semibold"><i class="fas fa-check mr-1"></i>Approve</button>
+          <button name="decision" value="rejected" class="px-3 py-2 rounded-lg bg-red-50 text-red-700 text-xs font-semibold"><i class="fas fa-xmark mr-1"></i>Reject</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="px-5 py-12 text-center text-gray-400"><i class="fas fa-circle-check text-3xl text-green-300 mb-2 block"></i>No {{ label|lower }} requests waiting.</div>{% endif %}
+    <p class="px-5 py-3 text-xs text-gray-500 bg-gray-50">Approving applies the change: comp off is credited, encashment is deducted and added to payroll, adjustments correct the balance, overtime goes onto attendance, shifts are assigned, on-duty days are marked. The employee is notified. Leave and attendance punches are approved on their own pages.</p>
+  </div>
+</div>
+{% endblock %}

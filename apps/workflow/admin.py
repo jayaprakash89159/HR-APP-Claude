@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.template.response import TemplateResponse
 from django.urls import path
 
-from .models import ApprovalAssignment, ApprovalModule, ApprovalRule, ApprovalWorkflow, SwipeRequest
+from .models import ApprovalAction, ApprovalAssignment, ApprovalDelegation, ApprovalModule, ApprovalRule, ApprovalStep, ApprovalWorkflow, SwipeRequest
 
 
 @admin.register(ApprovalModule)
@@ -64,3 +64,21 @@ class ApprovalWorkflowAdmin(admin.ModelAdmin):
     list_display = ('module', 'employee', 'current_level', 'status')
     list_filter = ('module', 'status')
     search_fields = ('employee__first_name', 'employee__last_name')
+
+
+@admin.register(ApprovalDelegation)
+class ApprovalDelegationAdmin(admin.ModelAdmin):
+    list_display = ('delegator', 'delegate', 'module', 'starts_at', 'ends_at', 'is_active')
+    list_filter = ('is_active', 'module')
+
+
+@admin.register(ApprovalStep)
+class ApprovalStepAdmin(admin.ModelAdmin):
+    list_display = ('workflow', 'level_number', 'approver', 'status', 'acted_at')
+    list_filter = ('status', 'level_number')
+
+
+@admin.register(ApprovalAction)
+class ApprovalActionAdmin(admin.ModelAdmin):
+    list_display = ('workflow', 'actor', 'action', 'created_at')
+    list_filter = ('action',)
