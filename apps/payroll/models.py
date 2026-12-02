@@ -331,6 +331,16 @@ class StatutorySetting(models.Model):
     esi_employee_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.75'))
     esi_employer_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('3.25'))
     esi_wage_limit = models.DecimalField(max_digits=10, decimal_places=2, default=21000)
+    # Monthly limits on contributions (blank = no limit).
+    pf_employee_max_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, default=None,
+        verbose_name='Max employee PF deduction / month (₹)',
+        help_text='Set by HR. Employee PF (at the employee PF rate above) is deducted up to this amount; below it the normal rate applies. Blank = no limit.')
+    employer_pf_esi_max_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, default=None,
+        verbose_name='Max employer PF + ESI / month (₹)',
+        help_text='Set by HR. Employer PF (EPS + EPF at the rates above) plus employer ESI together never exceed this. '
+                  'ESI is kept in full and PF is reduced first. Blank = no limit.')
 
     pt_enabled = models.BooleanField(default=True)
     lwf_enabled = models.BooleanField(default=True)

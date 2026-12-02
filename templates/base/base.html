@@ -105,6 +105,7 @@
 
       {% if user.is_admin_portal %}
       <!-- ═══ ADMIN PORTAL ═══ -->
+      <a href="/me/approvals/" class="nav-item"><i class="fas fa-check-double" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>My Approvals</span>{% if my_approvals_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEE2E2;color:#B91C1C;">{{ my_approvals_count }}</span>{% endif %}</a>
       {% if user.can_manage_employees %}<a href="/manage/requests/" class="nav-item"><i class="fas fa-inbox" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Request Inbox</span>{% if hr_request_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E;">{{ hr_request_count }}</span>{% endif %}</a>{% endif %}
       <a href="/manage/records/" class="nav-item"><i class="fas fa-database" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>All Records</span></a>
 
@@ -180,6 +181,7 @@
       {% else %}
       <!-- ═══ EMPLOYEE / MANAGER PORTAL ═══ -->
 
+      <a href="/me/approvals/" class="nav-item"><i class="fas fa-check-double" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Approvals</span>{% if my_approvals_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEE2E2;color:#B91C1C;">{{ my_approvals_count }}</span>{% endif %}</a>
       {% if employee_menus %}
       {% for m in employee_menus %}
       <button type="button" class="nav-item fly-trigger" data-fly="fly-{{ m.key }}" aria-haspopup="true" aria-expanded="false" aria-controls="fly-{{ m.key }}"><i class="fas {{ m.icon }}" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>{{ m.title }}</span><i class="fas fa-chevron-right fly-chev" aria-hidden="true"></i></button>

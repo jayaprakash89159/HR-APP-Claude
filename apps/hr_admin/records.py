@@ -37,6 +37,7 @@ class Entry:
     note: str = ''                # shown above the list and the form
     sidebar: bool = True
     section: 'Section' = None
+    extra_editors: frozenset = frozenset()   # roles that may edit this entry besides the section's editors
 
     @property
     def model(self):
@@ -134,7 +135,9 @@ SECTIONS = [
         Entry('payroll.IncomeTaxRegime', 'Income Tax Regimes', 'fa-landmark'),
         Entry('payroll.ProfessionalTaxSlab', 'Professional Tax Slabs', 'fa-stairs'),
         Entry('payroll.LabourWelfareFundRule', 'Labour Welfare Fund Rules', 'fa-hands-holding'),
-        Entry('payroll.StatutorySetting', 'Statutory Settings (PF, ESI)', 'fa-sliders'),
+        Entry('payroll.StatutorySetting', 'Statutory Settings (PF, ESI)', 'fa-sliders',
+              extra_editors=frozenset({'hr_admin'}),
+              note='HR and payroll set the PF/ESI percentages and the monthly deduction limits here.'),
         Entry('payroll.PayrollPeriod', 'Payroll Periods', 'fa-calendar-alt', sidebar=False),
         Entry('payroll.SalaryComponent', 'Salary Components', 'fa-sliders-h', sidebar=False),
         Entry('payroll.SalaryStructure', 'Salary Structures', 'fa-layer-group', sidebar=False),
@@ -216,8 +219,8 @@ def _overridden(ma, name):
 def permissions(request, entry, obj=None):
     role = getattr(request.user, 'role', None)
     section = entry.section
-    can_view = role in section.view or role in section.edit
-    can_edit = role in section.edit and not entry.readonly
+    can_view = role in section.view or role in section.edit or role in entry.extra_editors
+    can_edit = (role in section.edit or role in entry.extra_editors) and not entry.readonly
     if entry.label == 'authentication.User':
         can_edit = can_edit and role == 'super_admin'
     perms = {'view': can_view, 'add': can_edit, 'change': can_edit, 'delete': can_edit}

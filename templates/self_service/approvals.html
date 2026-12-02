@@ -1,0 +1,96 @@
+{% extends "base/base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block page_title %}Approvals{% endblock %}
+{% block page_subtitle %}Requests waiting for your decision — check the details, then approve or reject{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap gap-2">
+    <a href="?" class="px-4 py-2 text-sm font-semibold rounded-lg {% if not group %}bg-blue-600 text-white{% else %}bg-white text-gray-700 border border-gray-200{% endif %}">All <span class="ml-1 text-xs opacity-80">{{ total }}</span></a>
+    {% for g, n in groups.items %}
+    <a href="?type={{ g|urlencode }}" class="px-4 py-2 text-sm font-semibold rounded-lg {% if group == g %}bg-blue-600 text-white{% else %}bg-white text-gray-700 border border-gray-200{% endif %}">{{ g }} <span class="ml-1 text-xs opacity-80">{{ n }}</span></a>
+    {% endfor %}
+  </div>
+
+  <div id="flash" class="hidden p-3 rounded-lg text-sm"></div>
+
+  <div class="space-y-3">
+  {% for i in items %}
+    <div class="bg-white rounded-xl shadow-sm border p-5 appr-card" data-url="{{ i.decide.url }}" data-method="{{ i.decide.method }}" data-field="{{ i.decide.field }}" data-kind="{{ i.decide.extra.kind|default:'' }}" data-id="{{ i.decide.extra.id|default:'' }}">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-700 font-bold flex items-center justify-center">{{ i.name|first|upper }}</div>
+          <div>
+            <p class="font-bold text-gray-900">{{ i.name }}</p>
+            <p class="text-xs text-gray-400">{{ i.code }} · {{ i.stage }}</p>
+          </div>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">{{ i.group }}</span>
+      </div>
+      <div class="mt-3">
+        <p class="font-semibold text-gray-900">{{ i.title }}</p>
+        {% if i.detail %}<p class="text-sm text-gray-700">{{ i.detail }}</p>{% endif %}
+        {% if i.note %}<p class="text-sm text-gray-500 italic mt-1">{{ i.note }}</p>{% endif %}
+        {% for x in i.extra %}<p class="text-xs text-gray-500 mt-1"><i class="fas fa-circle-info mr-1"></i>{{ x }}</p>{% endfor %}
+        {% if i.photos %}
+        <div class="flex gap-3 mt-3">
+          {% for ph in i.photos %}
+          <a href="{{ ph.url }}" target="_blank" class="text-center"><img src="{{ ph.url }}" alt="{{ ph.label }} photo" class="w-24 h-24 object-cover rounded-lg border"><span class="block text-[11px] text-gray-400 mt-1">{{ ph.label }}</span></a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2 items-center">
+        <input type="text" class="remarks flex-1 min-w-48 px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="Remarks (required to reject)">
+        <button type="button" data-decision="rejected" class="act px-4 py-2 text-sm font-semibold rounded-lg border border-red-300 text-red-600 hover:bg-red-50"><i class="fas fa-xmark mr-1"></i>Reject</button>
+        <button type="button" data-decision="approved" class="act px-4 py-2 text-sm font-semibold rounded-lg bg-green-600 text-white hover:bg-green-700"><i class="fas fa-check mr-1"></i>Approve</button>
+      </div>
+    </div>
+  {% empty %}
+    <div class="bg-white rounded-xl shadow-sm border p-12 text-center text-sm text-gray-500">
+      <i class="fas fa-circle-check text-4xl text-green-300 mb-3"></i><br>
+      Nothing is waiting for your approval.
+      <p class="text-xs text-gray-400 mt-2">Requests appear here when you are the approver in someone's approval chain (usually their reporting manager){% if user.can_manage_employees %}, and HR requests from the Request Inbox{% endif %}.</p>
+    </div>
+  {% endfor %}
+  </div>
+</div>
+<script>
+(function(){
+  const csrf = (document.cookie.split('; ').find(r => r.startsWith('csrftoken=')) || '').split('=')[1] || '';
+  const flash = document.getElementById('flash');
+  function show(msg, ok){
+    flash.textContent = msg;
+    flash.className = 'p-3 rounded-lg text-sm ' + (ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700');
+    flash.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
+  document.querySelectorAll('.appr-card').forEach(card => {
+    const decide = {url: card.dataset.url, method: card.dataset.method, field: card.dataset.field,
+                    extra: card.dataset.kind ? {kind: card.dataset.kind, id: card.dataset.id} : {}};
+    card.querySelectorAll('.act').forEach(btn => btn.addEventListener('click', async () => {
+      const decision = btn.dataset.decision;
+      const remarks = card.querySelector('.remarks').value.trim();
+      if (decision === 'rejected' && !remarks) { show('Write a reason in the remarks box before rejecting.', false); card.querySelector('.remarks').focus(); return; }
+      card.querySelectorAll('.act').forEach(b => b.disabled = true);
+      const body = Object.assign({}, decide.extra || {}, {remarks: remarks});
+      body[decide.field] = decision;
+      try {
+        const r = await fetch(decide.url, {method: decide.method, credentials: 'same-origin',
+          headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(body)});
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          show(d.message || (decision === 'approved' ? 'Approved.' : 'Rejected.'), true);
+          card.style.opacity = '.4';
+          card.querySelector('.mt-4').innerHTML = '<span class="text-sm font-semibold ' + (decision === 'approved' ? 'text-green-700' : 'text-red-600') + '">' + (decision === 'approved' ? '✓ Approved' : '✗ Rejected') + '</span>';
+        } else {
+          show(d.error || d.detail || 'Could not save the decision.', false);
+          card.querySelectorAll('.act').forEach(b => b.disabled = false);
+        }
+      } catch (e) {
+        show('Network error — please try again.', false);
+        card.querySelectorAll('.act').forEach(b => b.disabled = false);
+      }
+    }));
+  });
+})();
+</script>
+{% endblock %}

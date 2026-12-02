@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import self_service as v
 from . import self_service_leave as lv
+from . import approvals_web
 
 app_name = 'self_service'
 
@@ -15,6 +16,7 @@ urlpatterns = [
     path('documents/', v.documents, name='documents'),
     path('ctc/', v.ctc, name='ctc'),
     path('requests/', v.my_requests, name='requests'),
+    path('approvals/', approvals_web.approvals_page, name='approvals'),
     path('org-chart/', v.org_chart, name='org_chart'),
     path('confirmation/', v.confirmation, name='confirmation'),
     path('resignation/', v.resignation, name='resignation'),
