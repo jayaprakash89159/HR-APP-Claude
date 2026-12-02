@@ -5,8 +5,9 @@ Firewall (security group): 22 from your IP only · 80 and 443 from anywhere. Not
 
 The code comes from GitHub (branch `readiness/day1-blockers`). Files that are
 deliberately not in git are uploaded separately from `D:\HR APP CLaude\ec2_files\`:
-`env.ec2` (production `.env`), `worksphere_db.dump` (database), `media.tgz`
-(uploaded files) and `mobile_web.zip` (built mobile app for `/m/`).
+`env.ec2` (production `.env`), `worksphere_db.dump` (database) and `media.tgz`
+(uploaded files). These hold passwords and employee data: never commit them
+(the repo is public). The built mobile app (`mobile/build/web`) is in git.
 
 ## 1. Connect (Windows PowerShell, in the folder with the key)
 
@@ -48,9 +49,7 @@ cd ~
 git clone -b readiness/day1-blockers https://github.com/jayaprakash89159/HR-APP-Claude.git worksphere
 cd ~/worksphere
 cp ~/ec2_files/env.ec2 .env
-sudo apt-get install -y unzip
-mkdir -p mobile/build && unzip -q ~/ec2_files/mobile_web.zip -d mobile/build
-ls .env mobile/build/web/index.html          # both must exist
+ls .env mobile/build/web/index.html          # both must exist (the mobile build comes from git)
 ```
 
 Private repo: username = your GitHub username, password = a Personal Access Token.
@@ -102,5 +101,5 @@ Updating the code later:
 `cd ~/worksphere && git pull && docker compose -f docker-compose.ec2.yml up -d --build`
 (`.env` is git-ignored, so `git pull` never touches it).
 If the mobile app changed, rebuild it on the PC
-(`flutter build web --base-href /m/ --dart-define=API_BASE_URL=`), then upload a new
-`mobile_web.zip` and unzip it into `mobile/build` again.
+(`flutter build web --base-href /m/ --dart-define=API_BASE_URL=`), then
+`git add -f mobile/build/web`, commit and push; `git pull` on the server picks it up.
