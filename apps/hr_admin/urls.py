@@ -1,6 +1,7 @@
 from django.urls import path
 from apps.dashboard import hr_views
 from apps.employees.request_inbox import inbox as request_inbox_view
+from . import complete_upload_views
 
 from . import approvers_views, attendance_rules_views, records_views, views
 
@@ -44,6 +45,9 @@ urlpatterns = [
     path('employees/bulk-upload/',          views.employee_bulk_upload_page,  name='employee_bulk_upload_page'),
     path('employees/bulk-upload/process/',  views.employee_bulk_upload,       name='employee_bulk_upload'),
     path('employees/bulk-upload/template/', views.employee_csv_template,      name='employee_csv_template'),
+    path('employees/complete-upload/',            complete_upload_views.page,          name='employee_complete_upload'),
+    path('employees/complete-upload/template.csv', complete_upload_views.template_csv,  name='employee_complete_upload_csv'),
+    path('employees/complete-upload/template.xlsx', complete_upload_views.template_xlsx, name='employee_complete_upload_xlsx'),
     path('employees/<uuid:pk>/',            views.employee_detail,            name='employee_detail'),
     path('employees/<uuid:pk>/edit/',       views.employee_edit,              name='employee_edit'),
     path('employees/<uuid:pk>/bank/<int:bank_id>/verify/', views.employee_bank_verify, name='employee_bank_verify'),

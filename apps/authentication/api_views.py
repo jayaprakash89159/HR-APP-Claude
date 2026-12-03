@@ -7,6 +7,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework import status, permissions
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 from django.contrib.auth import authenticate
 from django.utils import timezone
 from datetime import timedelta
@@ -17,6 +18,11 @@ from apps.authentication.models import LoginHistory, DeviceToken
 @extend_schema(request=None, responses=None)
 class LoginAPIView(APIView):
     permission_classes = [permissions.AllowAny]
+    # Token login must ignore any web-portal session cookie. The mobile web app
+    # (/m/) runs on the same site, so after a web sign-in the browser sends the
+    # session cookie too; with SessionAuthentication that made DRF demand a CSRF
+    # token and refuse the login with 403.
+    authentication_classes = []
     throttle_scope = 'login'
 
     def post(self, request):
@@ -161,3 +167,12 @@ class UserProfileAPIView(APIView):
             pass
 
         return Response(data)
+
+
+class SessionFreeTokenRefreshView(TokenRefreshView):
+    """Token refresh that ignores the web session cookie (see LoginAPIView)."""
+    authentication_classes = []
+
+
+class SessionFreeTokenVerifyView(TokenVerifyView):
+    authentication_classes = []

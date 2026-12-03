@@ -58,6 +58,8 @@ def calculate_statutory(employee, basic, gross, *, on_date=None, month=None, rem
         result['details']['esi'] = {'covered': covered, 'eligibility_wage': str(eligibility),
                                     'esi_wages': str(gross if covered else ZERO)}
 
+    _apply_contribution_limits(setting, result)
+
     state = employee_state(employee)
     if setting.pt_enabled and profile.is_pt_applicable:
         amount, slab = professional_tax(state, getattr(employee, 'gender', 'A'), gross, month, on_date)
@@ -68,6 +70,32 @@ def calculate_statutory(employee, basic, gross, *, on_date=None, month=None, rem
         employee_share, employer_share = labour_welfare_fund(state, month, on_date)
         result['lwf_employee'], result['lwf_employer'] = _money(employee_share), _money(employer_share)
     return result
+
+
+def _apply_contribution_limits(setting, result):
+    """Monthly caps from Statutory Settings: employee PF up to a maximum, and
+    employer PF + employer ESI together up to a maximum (ESI kept, PF reduced first;
+    within employer PF the EPF part is reduced before EPS)."""
+    cap = getattr(setting, 'pf_employee_max_amount', None)
+    if cap is not None and result['pf_employee'] > Decimal(cap):
+        result['details'].setdefault('limits', {})['pf_employee_before_limit'] = str(result['pf_employee'])
+        result['pf_employee'] = _money(cap)
+        if 'pf' in result['details']:
+            result['details']['pf']['employee'] = str(result['pf_employee'])
+
+    cap = getattr(setting, 'employer_pf_esi_max_amount', None)
+    if cap is not None and result['pf_employer'] + result['esi_employer'] > Decimal(cap):
+        limits = result['details'].setdefault('limits', {})
+        limits['employer_pf_before_limit'] = str(result['pf_employer'])
+        limits['esi_employer_before_limit'] = str(result['esi_employer'])
+        cap = Decimal(cap)
+        esi = min(result['esi_employer'], cap)
+        pf_total = max(_money(cap - esi), ZERO)
+        result['esi_employer'], result['pf_employer'] = _money(esi), pf_total
+        pf = result['details'].get('pf')
+        if pf:
+            eps = min(Decimal(pf['eps']), pf_total)
+            pf.update({'employer_total': str(pf_total), 'eps': str(eps), 'epf_employer': str(pf_total - eps)})
 
 
 def statutory_wages(setting, basic, remuneration):

@@ -87,6 +87,7 @@ TEMPLATES = [{
             'apps.dashboard.context_processors.worksphere_settings',
             'apps.dashboard.context_processors.records_nav',
             'apps.employees.self_service.employee_menus',
+            'apps.employees.approvals_web.approvals_count',
         ],
     },
 }]

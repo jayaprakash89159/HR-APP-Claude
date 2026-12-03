@@ -105,6 +105,7 @@
 
       {% if user.is_admin_portal %}
       <!-- ═══ ADMIN PORTAL ═══ -->
+      <a href="/me/approvals/" class="nav-item"><i class="fas fa-check-double" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>My Approvals</span>{% if my_approvals_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEE2E2;color:#B91C1C;">{{ my_approvals_count }}</span>{% endif %}</a>
       {% if user.can_manage_employees %}<a href="/manage/requests/" class="nav-item"><i class="fas fa-inbox" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Request Inbox</span>{% if hr_request_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E;">{{ hr_request_count }}</span>{% endif %}</a>{% endif %}
       <a href="/manage/records/" class="nav-item"><i class="fas fa-database" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>All Records</span></a>
 
@@ -180,6 +181,7 @@
       {% else %}
       <!-- ═══ EMPLOYEE / MANAGER PORTAL ═══ -->
 
+      <a href="/me/approvals/" class="nav-item"><i class="fas fa-check-double" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>Approvals</span>{% if my_approvals_count %}<span style="margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEE2E2;color:#B91C1C;">{{ my_approvals_count }}</span>{% endif %}</a>
       {% if employee_menus %}
       {% for m in employee_menus %}
       <button type="button" class="nav-item fly-trigger" data-fly="fly-{{ m.key }}" aria-haspopup="true" aria-expanded="false" aria-controls="fly-{{ m.key }}"><i class="fas {{ m.icon }}" style="width:17px;text-align:center;color:#9CA3AF;font-size:14px;"></i><span>{{ m.title }}</span><i class="fas fa-chevron-right fly-chev" aria-hidden="true"></i></button>
@@ -404,6 +406,88 @@ function showToast(msg,type='info'){
   setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300);},4000);
 }
 window.showToast=showToast;
+// Unsaved-changes guard: when a form has real, unsaved edits, leaving the page
+// asks Save / Don't save / Cancel. A form that was only opened, or whose edits
+// were put back, does not ask. Opt out with data-unsaved-guard="off".
+(function(){
+  const forms=()=>[...document.querySelectorAll('form')].filter(f=>(f.method||'').toLowerCase()==='post'&&f.dataset.unsavedGuard!=='off');
+  const fieldsOf=f=>[...f.elements].filter(e=>e.name&&!e.disabled&&e.type!=='hidden'&&!['submit','button','reset'].includes(e.type)&&e.name!=='csrfmiddlewaretoken');
+  const state=f=>JSON.stringify(fieldsOf(f).map(e=>[e.name,e.type==='checkbox'||e.type==='radio'?e.checked:e.type==='file'?[...e.files].map(x=>x.name+x.size).join('|'):e.multiple?[...e.selectedOptions].map(o=>o.value).join('|'):e.value]));
+  const snap=new WeakMap(),touched=new WeakSet();
+  let leaving=false;
+  function snapshot(){forms().forEach(f=>{if(!touched.has(f))snap.set(f,state(f));});}
+  snapshot();
+  window.addEventListener('load',()=>setTimeout(snapshot,300));
+  ['input','change'].forEach(t=>document.addEventListener(t,ev=>{if(!ev.isTrusted)return;const f=ev.target.form||ev.target.closest?.('form');if(f){if(!snap.has(f))snap.set(f,state(f));touched.add(f);}},true));
+  const dirtyForm=()=>forms().find(f=>touched.has(f)&&snap.has(f)&&state(f)!==snap.get(f)&&fieldsOf(f).length);
+  window.wsHasUnsavedChanges=()=>!!dirtyForm();
+  document.addEventListener('submit',()=>{leaving=true;},true);
+  window.addEventListener('beforeunload',ev=>{if(!leaving&&dirtyForm()){ev.preventDefault();ev.returnValue='';}});
+
+  function dialog(onSave,onDiscard){
+    document.getElementById('wsUnsavedDlg')?.remove();
+    const dark=document.documentElement.getAttribute('data-theme')==='dark';
+    const c=dark?{bg:'#1B2233',fg:'#E6E9F2',mute:'#A3ABC2',line:'#2E3850'}:{bg:'#FFFFFF',fg:'#111827',mute:'#6B7280',line:'#E5E7EB'};
+    const w=document.createElement('div');
+    w.id='wsUnsavedDlg';
+    w.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+    w.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="wsUnsavedTitle" style="background:${c.bg};color:${c.fg};border:1px solid ${c.line};border-radius:14px;max-width:420px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25);font-family:inherit;">
+      <div style="display:flex;gap:12px;align-items:flex-start;">
+        <div style="width:38px;height:38px;border-radius:10px;background:#FEF3C7;color:#B45309;display:flex;align-items:center;justify-content:center;flex:none;"><i class="fas fa-triangle-exclamation"></i></div>
+        <div><div id="wsUnsavedTitle" style="font-weight:700;font-size:16px;">You have unsaved changes</div>
+        <div style="color:${c.mute};font-size:13px;margin-top:4px;line-height:1.5;">Do you want to save your changes before leaving this page?</div></div>
+      </div>
+      <div id="wsUnsavedErr" style="display:none;color:#DC2626;font-size:12px;margin-top:10px;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap;">
+        <button type="button" data-a="cancel" style="padding:8px 14px;border-radius:8px;border:1px solid ${c.line};background:transparent;color:${c.fg};font-size:13px;font-weight:600;cursor:pointer;">Cancel</button>
+        <button type="button" data-a="discard" style="padding:8px 14px;border-radius:8px;border:1px solid #FCA5A5;background:transparent;color:#DC2626;font-size:13px;font-weight:600;cursor:pointer;">Don't save</button>
+        <button type="button" data-a="save" style="padding:8px 16px;border-radius:8px;border:none;background:#2563EB;color:#fff;font-size:13px;font-weight:600;cursor:pointer;"><i class="fas fa-check" style="margin-right:4px;"></i>Save</button>
+      </div></div>`;
+    const close=()=>{w.remove();document.removeEventListener('keydown',esc,true);};
+    const esc=e=>{if(e.key==='Escape'){e.preventDefault();close();}};
+    document.addEventListener('keydown',esc,true);
+    w.addEventListener('click',e=>{if(e.target===w)close();});
+    w.querySelector('[data-a=cancel]').onclick=close;
+    w.querySelector('[data-a=discard]').onclick=()=>{close();onDiscard();};
+    w.querySelector('[data-a=save]').onclick=async ev=>{
+      const b=ev.currentTarget;b.disabled=true;b.innerHTML='<i class="fas fa-spinner fa-spin"></i> Saving…';
+      try{await onSave();close();}
+      catch(err){b.disabled=false;b.innerHTML='<i class="fas fa-check" style="margin-right:4px;"></i>Save';const e=w.querySelector('#wsUnsavedErr');e.textContent=err.message;e.style.display='block';}
+    };
+    document.body.appendChild(w);
+    w.querySelector('[data-a=save]').focus();
+  }
+
+  async function saveForm(f){
+    const btn=f.querySelector('button[type=submit][name=next][value=stay]')||f.querySelector('button[type=submit]:not([formnovalidate]),input[type=submit]');
+    let data;try{data=new FormData(f,btn||undefined);}catch(_){data=new FormData(f);if(btn&&btn.name)data.append(btn.name,btn.value);}
+    const r=await fetch(f.getAttribute('action')||window.location.href,{method:'POST',body:data,credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest'}});
+    // Django redirects after a successful save and re-shows the form when something is invalid.
+    if(r.ok&&r.redirected)return;
+    if(!r.ok&&r.status!==400&&r.status!==422)throw new Error(`Could not save (error ${r.status}). Your changes are still on the page.`);
+    // Not redirected: show the server's answer (usually the form with its errors)
+    // without posting a second time, and stay here.
+    const html=await r.text();
+    leaving=true;
+    document.open();document.write(html);document.close();
+    throw new Error('Please check the form.');
+  }
+
+  document.addEventListener('click',ev=>{
+    if(ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+    const a=ev.target.closest('a[href]');
+    if(!a||a.target==='_blank'||a.hasAttribute('download')||a.dataset.unsavedGuard==='off')return;
+    const href=a.getAttribute('href');
+    if(!href||href.startsWith('#')||href.startsWith('javascript:')||href.startsWith('mailto:')||href.startsWith('tel:'))return;
+    const url=new URL(a.href,location.href);
+    if(url.pathname===location.pathname&&url.search===location.search&&url.hash)return;
+    const f=dirtyForm();
+    if(!f)return;
+    ev.preventDefault();ev.stopPropagation();
+    const go=()=>{leaving=true;window.location.href=a.href;};
+    dialog(async()=>{await saveForm(f);go();},go);
+  },true);
+})();
 (function(){const b=document.getElementById('themeToggle');if(b&&document.documentElement.getAttribute('data-theme')==='dark'){b.querySelector('i').className='fas fa-sun';b.title=b.ariaLabel='Switch to light theme';}})();
 </script>
 {% block extra_js %}{% endblock %}

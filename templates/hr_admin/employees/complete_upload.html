@@ -1,0 +1,68 @@
+{% extends "base/base.html" %}
+{% block title %}Complete Employee Upload{% endblock %}
+{% block page_title %}Complete Employee Upload{% endblock %}
+{% block page_subtitle %}One file creates each employee end to end: login, profile, job, bank, salary, statutory, emergency contact, shift and leave balances{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-6xl">
+
+  {% if created %}
+  <div class="bg-green-50 border border-green-200 rounded-xl p-5">
+    <h3 class="font-bold text-green-900 text-lg"><i class="fas fa-circle-check mr-2"></i>{{ created|length }} employee{{ created|length|pluralize }} imported from {{ file_name }}</h3>
+    <p class="text-sm text-green-800 mt-1">Share each temporary password privately. Employees must change it at first login. <strong>Passwords are shown only on this page</strong> — note or copy them now.</p>
+    <div class="overflow-x-auto mt-4 bg-white rounded-lg border"><table class="w-full text-sm"><thead><tr class="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase"><th class="p-3">Row</th><th class="p-3">Employee</th><th class="p-3">Login email</th><th class="p-3">Temporary password</th><th class="p-3">Also created</th></tr></thead><tbody>
+      {% for item in created %}<tr class="border-t"><td class="p-3 text-gray-500">{{ item.row }}</td><td class="p-3"><a class="text-blue-600 font-semibold" href="{% url 'hr_admin:employee_detail' item.employee.pk %}">{{ item.employee.employee_code }}</a> {{ item.employee.first_name }} {{ item.employee.last_name }}</td><td class="p-3">{{ item.employee.official_email }}</td><td class="p-3 font-mono font-bold">{{ item.password }}</td><td class="p-3 text-gray-600">{{ item.sections|join:", "|default:"profile only" }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+  {% endif %}
+
+  {% if file_error %}<div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"><i class="fas fa-triangle-exclamation mr-2"></i>{{ file_error }}</div>{% endif %}
+
+  {% if problems %}
+  <div class="bg-red-50 border border-red-200 rounded-xl p-5">
+    <h3 class="font-bold text-red-900 text-lg"><i class="fas fa-circle-xmark mr-2"></i>Nothing was imported — {{ problems|length }} problem{{ problems|length|pluralize }} in {{ problem_rows }} of {{ row_count }} row{{ row_count|pluralize }}</h3>
+    <p class="text-sm text-red-800 mt-1">Fix these cells in {{ file_name }} and upload it again. Rows are numbered as in Excel (row 1 is the header).</p>
+    <div class="overflow-x-auto mt-4 bg-white rounded-lg border max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0"><tr class="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase"><th class="p-3">Row</th><th class="p-3">Employee</th><th class="p-3">Column</th><th class="p-3">What to fix</th></tr></thead><tbody>
+      {% for p in problems %}<tr class="border-t align-top"><td class="p-3 font-bold">{{ p.row }}</td><td class="p-3 text-gray-600">{{ p.name|default:"—" }}</td><td class="p-3 font-mono text-xs">{{ p.column }}</td><td class="p-3">{{ p.column }} {{ p.message }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+  {% elif summary and not created %}
+  <div class="bg-green-50 border border-green-200 rounded-xl p-5">
+    <h3 class="font-bold text-green-900 text-lg"><i class="fas fa-circle-check mr-2"></i>All {{ row_count }} row{{ row_count|pluralize }} in {{ file_name }} are correct</h3>
+    <p class="text-sm text-green-800 mt-1">With bank: {{ summary.bank }} · salary: {{ summary.salary }} · statutory: {{ summary.statutory }} · emergency contact: {{ summary.emergency }} · shift: {{ summary.shift }} · leave balances: {{ summary.leave }}. Choose the same file again and click <strong>Check &amp; import</strong>.</p>
+  </div>
+  {% endif %}
+
+  <div class="grid lg:grid-cols-3 gap-6">
+    <div class="bg-white rounded-xl shadow-sm border p-5 lg:col-span-1">
+      <h3 class="font-bold text-gray-900 mb-3">1. Download a template</h3>
+      <div class="flex flex-wrap gap-2">
+        <a href="{% url 'hr_admin:employee_complete_upload_xlsx' %}" class="inline-flex items-center px-3 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700"><i class="fas fa-file-excel mr-2"></i>Excel template</a>
+        <a href="{% url 'hr_admin:employee_complete_upload_csv' %}" class="inline-flex items-center px-3 py-2 bg-gray-700 text-white text-sm font-semibold rounded-lg hover:bg-gray-800"><i class="fas fa-file-csv mr-2"></i>CSV template</a>
+      </div>
+      <p class="text-xs text-gray-500 mt-3">The Excel template has dropdowns for codes, yellow mandatory headers, notes on every header and an Instructions sheet. Templates include your current leave types.</p>
+
+      <h3 class="font-bold text-gray-900 mt-6 mb-3">2. Upload the filled file</h3>
+      <form method="post" enctype="multipart/form-data" class="space-y-3">{% csrf_token %}
+        <input type="file" name="file" accept=".csv,.xlsx" required class="block w-full text-sm border rounded-lg p-2">
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" name="action" value="check" class="px-4 py-2 bg-white border border-blue-600 text-blue-700 text-sm font-semibold rounded-lg hover:bg-blue-50">Check only</button>
+          <button type="submit" name="action" value="import" class="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700" onclick="return confirm('Import every employee in this file? Nothing is saved if any row has a problem.')">Check &amp; import</button>
+        </div>
+        <p class="text-xs text-gray-500">All or nothing: if any row has a problem, nothing is imported and every problem is listed. Up to {{ max_rows }} employees per file.</p>
+      </form>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border p-5 lg:col-span-2">
+      <h3 class="font-bold text-gray-900 mb-1">Columns</h3>
+      <p class="text-xs text-gray-500 mb-3"><span class="font-bold text-amber-700">*</span> = mandatory. <strong>Employee</strong> and <strong>Job</strong> are always mandatory. Other sections are optional: leave the whole section empty, or fill all its <span class="font-bold text-amber-700">*</span> columns.</p>
+      <div class="space-y-4 max-h-[560px] overflow-y-auto pr-2">
+        {% for title, columns in sections %}
+        <div><h4 class="text-xs font-bold uppercase tracking-wide text-gray-500 mb-1">{{ title }}</h4>
+          <table class="w-full text-sm"><tbody>{% for c in columns %}<tr class="border-t align-top"><td class="py-1.5 pr-3 font-mono text-xs whitespace-nowrap {% if c.required %}text-amber-700 font-bold{% endif %}">{{ c.header }}</td><td class="py-1.5 text-gray-600 text-xs">{{ c.help }}{% if c.choices %} <span class="text-gray-400">Allowed: {{ c.choices|join:", " }}</span>{% endif %}{% if c.example %} <span class="text-gray-400">e.g. {{ c.example }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

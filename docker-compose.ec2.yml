@@ -197,6 +197,8 @@ services:
       - static_files:/app/staticfiles:ro
       - media_files:/app/media:ro
       - nginx_logs:/var/log/nginx
+      # Mobile app (Flutter web build) served at /m/
+      - ./mobile/build/web:/app/mobile-web:ro
     depends_on:
       - django
     networks:

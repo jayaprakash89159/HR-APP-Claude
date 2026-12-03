@@ -140,6 +140,7 @@ def approval_items(user):
                     'code': a.employee.employee_code, 'title': a.leave_type.name,
                     'detail': f'{_d(a.from_date, "%d %b")} – {_d(a.to_date, "%d %b %Y")} · {fmt_days(a.total_days)} day(s)',
                     'note': a.reason, 'stage': st, 'when': a.created_at.isoformat(),
+                    'extra': [_leave_balance_line(a)],
                     'decide': {'method': 'PATCH', 'url': f'/api/v1/leave/applications/{a.id}/', 'field': 'status'}})
     for att in (Attendance.objects.filter(approval_status='pending')
                 .filter(approvers.pending_queue_q(user, 'attendance', 'approval_level'))
@@ -155,6 +156,14 @@ def approval_items(user):
         out.append({'kind': 'attendance', 'group': 'Attendance', 'id': str(att.id), 'name': att.employee.get_full_name(),
                     'code': att.employee.employee_code, 'title': f'Punch · {_d(att.date)}', 'detail': ' · '.join(bits),
                     'note': att.status_label, 'stage': st, 'when': att.created_at.isoformat(),
+                    'extra': [x for x in (
+                        f'Clock-in location {att.clock_in_latitude}, {att.clock_in_longitude}'
+                        + (' (inside office geo-fence)' if att.clock_in_within_geofence else
+                           ' (OUTSIDE office geo-fence)' if att.clock_in_within_geofence is False else '')
+                        if att.clock_in_latitude else 'No location captured',
+                        att.clock_in_address or '') if x],
+                    'photos': [{'label': lbl, 'url': f.url} for lbl, f in (('Clock in', att.clock_in_selfie),
+                                                                           ('Clock out', att.clock_out_selfie)) if f],
                     'decide': {'method': 'POST', 'url': f'/api/v1/attendance/{att.id}/approve/', 'field': 'decision'}})
     for sw in (SwipeRequest.objects.filter(status='pending')
                .filter(approvers.pending_queue_q(user, 'swipe_request', 'current_level'))
@@ -183,6 +192,14 @@ def approval_items(user):
                                        'extra': {'kind': kind, 'id': str(obj.pk)}}})
     out.sort(key=lambda i: i['when'])
     return out
+
+
+def _leave_balance_line(app):
+    from apps.leave_management.models import LeaveBalance
+    bal = LeaveBalance.objects.filter(employee=app.employee, leave_type=app.leave_type, year=app.from_date.year).first()
+    if bal is None:
+        return f'No {app.leave_type.name} balance set up for {app.from_date.year}'
+    return f'{app.leave_type.name} balance: {fmt_days(bal.available_days)} day(s) available'
 
 
 class ApprovalsView(MobileView):

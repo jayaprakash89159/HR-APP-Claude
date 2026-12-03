@@ -66,6 +66,7 @@ class StatutorySettingAdmin(admin.ModelAdmin):
                                        'pf_restrict_to_ceiling', 'eps_rate', 'eps_wage_ceiling', 'eps_age_limit',
                                        'edli_rate', 'pf_admin_rate', 'apply_labour_code_wage_rule')}),
         ('ESI', {'fields': ('esi_enabled', 'esi_employee_rate', 'esi_employer_rate', 'esi_wage_limit')}),
+        ('Contribution limits', {'fields': ('pf_employee_max_amount', 'employer_pf_esi_max_amount')}),
         ('PT, LWF and TDS', {'fields': ('pt_enabled', 'lwf_enabled', 'tds_enabled', 'tds_rate_without_pan')}),
         ('Overtime', {'fields': ('overtime_enabled', 'overtime_multiplier', 'overtime_on_gross', 'default_daily_hours')}),
         ('Final settlement', {'fields': ('gratuity_days_per_year', 'gratuity_divisor', 'gratuity_min_years',
