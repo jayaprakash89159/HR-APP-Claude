@@ -66,7 +66,7 @@ WORKFLOW_NOTE = ('Editing here changes the record directly. To approve or reject
                  'use the approval pages so balances and notifications are handled.')
 
 SECTIONS = [
-    Section('organisation', 'Organisation', 'Organisation', ADMIN_VIEW, HR, [
+    Section('organisation', 'Employee Master', 'Employee Master', ADMIN_VIEW, HR, [
         Entry('employees.Employee', 'Employee Master (all fields)', 'fa-id-card'),
         Entry('employees.CostCenter', 'Cost Centres', 'fa-coins'),
         Entry('employees.Department', 'Departments', 'fa-sitemap', sidebar=False),
