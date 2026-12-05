@@ -456,6 +456,7 @@ def payroll_employee_salaries(request):
         'add_url': reverse('hr_admin:payroll_employee_salary_add'),
         'add_label': 'Add Employee Salary',
         'entity_name': 'Employee Salary',
+        'header_links': [('Bulk Upload (Excel / CSV)', reverse('hr_admin:payroll_salary_upload'))],
     })
 
 

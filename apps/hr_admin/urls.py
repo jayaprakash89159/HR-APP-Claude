@@ -1,7 +1,7 @@
 from django.urls import path
 from apps.dashboard import hr_views
 from apps.employees.request_inbox import inbox as request_inbox_view
-from . import complete_upload_views
+from . import complete_upload_views, salary_upload_views
 
 from . import approvers_views, attendance_rules_views, records_views, views
 
@@ -34,6 +34,9 @@ urlpatterns = [
     path('payroll/structures/<uuid:pk>/edit/', views.payroll_structure_edit,    name='payroll_structure_edit'),
     path('payroll/employee-salaries/',      views.payroll_employee_salaries,  name='payroll_employee_salaries'),
     path('payroll/employee-salaries/add/', views.payroll_employee_salary_add, name='payroll_employee_salary_add'),
+    path('payroll/employee-salaries/bulk-upload/', salary_upload_views.page, name='payroll_salary_upload'),
+    path('payroll/employee-salaries/bulk-upload/template.csv', salary_upload_views.template_csv, name='payroll_salary_upload_csv'),
+    path('payroll/employee-salaries/bulk-upload/template.xlsx', salary_upload_views.template_xlsx, name='payroll_salary_upload_xlsx'),
     path('payroll/employee-salaries/<uuid:pk>/edit/', views.payroll_employee_salary_edit, name='payroll_employee_salary_edit'),
     path('payroll/periods/',                views.payroll_periods,            name='payroll_periods'),
     path('payroll/periods/add/',            views.payroll_period_add,         name='payroll_period_add'),

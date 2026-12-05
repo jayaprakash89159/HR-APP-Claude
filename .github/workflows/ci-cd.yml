@@ -1,0 +1,120 @@
+# ================================================================
+# WorkSphere HR - CI/CD
+#   every push / pull request : Django checks + full test suite + Docker build
+#   push to the deploy branch : deploy to the EC2 server over SSH
+# Setup (secrets, variables, firewall): see CICD.md
+# ================================================================
+name: CI/CD
+
+on:
+  push:
+    branches: [main, readiness/day1-blockers]
+  pull_request:
+  workflow_dispatch:        # "Run workflow" button: test + deploy the chosen branch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DJANGO_SETTINGS_MODULE: worksphere.settings_ci
+      SECRET_KEY: ci-only-not-a-real-secret-key-0123456789-abcdefghijklmnop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Django system checks
+        run: python manage.py check
+
+      - name: Run tests
+        run: python manage.py test --noinput -v 1
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t worksphere_hr_app:ci .
+
+  deploy:
+    name: Deploy to EC2
+    needs: [test, docker]
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref_name == (vars.DEPLOY_BRANCH || 'readiness/day1-blockers')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production     # add "Required reviewers" here to approve each deploy by hand
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
+      APP_DIR: ${{ vars.EC2_APP_DIR || '/home/ubuntu/worksphere' }}
+      COMPOSE_FILES: ${{ vars.COMPOSE_FILES || '-f docker-compose.ec2.yml' }}
+      SG_ID: ${{ vars.AWS_SECURITY_GROUP_ID }}
+    steps:
+      # Optional: keep port 22 closed to the world and open it only for this run.
+      - name: AWS credentials (only when AWS_SECURITY_GROUP_ID is set)
+        if: env.SG_ID != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+
+      - name: Open SSH for this runner
+        if: env.SG_ID != ''
+        run: |
+          IP="$(curl -fsS https://checkip.amazonaws.com)"
+          echo "RUNNER_IP=$IP" >> "$GITHUB_ENV"
+          aws ec2 authorize-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$IP/32,Description=github-actions-deploy}]"
+
+      - name: Set up SSH key
+        run: |
+          test -n "$EC2_HOST" || { echo "Secret EC2_HOST is not set"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          for i in 1 2 3 4 5 6; do ssh-keyscan -T 10 -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null && break; sleep 5; done
+
+      - name: Deploy ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ServerAliveInterval=30 "$EC2_USER@$EC2_HOST" \
+            "set -e; cd '$APP_DIR'; git fetch -q origin '${{ github.ref_name }}'; \
+             git show '${{ github.sha }}:scripts/deploy_ec2.sh' > /tmp/deploy_ec2.sh; \
+             APP_DIR='$APP_DIR' COMPOSE_FILES='$COMPOSE_FILES' bash /tmp/deploy_ec2.sh '${{ github.ref_name }}' '${{ github.sha }}'"
+
+      - name: Smoke test from the internet
+        run: |
+          for i in $(seq 1 12); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "http://$EC2_HOST/health/" || true)"
+            case "$code" in 200|301|302|308) echo "health: HTTP $code"; exit 0 ;; esac
+            sleep 5
+          done
+          echo "Site did not answer on http://$EC2_HOST/health/ (last code: $code)"; exit 1
+
+      - name: Close SSH again
+        if: always() && env.SG_ID != '' && env.RUNNER_IP != ''
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$SG_ID" \
+            --protocol tcp --port 22 --cidr "$RUNNER_IP/32" || true

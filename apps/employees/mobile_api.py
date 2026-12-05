@@ -232,6 +232,8 @@ class ApprovalsView(MobileView):
 # ── home and grids ───────────────────────────────────────────────────────────
 
 APPLICATIONS = [
+    # Attendance first: clocking in is the most frequent action when the app is opened.
+    tile('attendance', 'Atten.', 'clock', '#0EA5E9', 'screen:attendance'),
     tile('leave', 'Leave', 'beach', '#0E7490', 'screen:leave'),
     tile('leave_cancel', 'Leave Cancellation', 'beach_cancel', '#155E75', 'page:leave_cancel'),
     tile('od', 'OD', 'walk', '#059669', 'form:od'),
@@ -239,7 +241,6 @@ APPLICATIONS = [
     tile('swipe', 'Swipe', 'swipe', '#F59E0B', 'form:swipe'),
     tile('short_time_off', 'Short Time Off', 'timer', '#A3A300', 'form:short_time_off'),
     tile('shift_change', 'Shift Change', 'shift', '#475569', 'form:shift_change'),
-    tile('attendance', 'Atten.', 'clock', '#0EA5E9', 'screen:attendance'),
     tile('overtime', 'Overtime', 'overtime', '#BE185D', 'form:overtime'),
     tile('reimbursement', 'Reimburse', 'receipt', '#0F766E', 'form:reimbursement'),
 ]

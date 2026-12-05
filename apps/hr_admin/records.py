@@ -66,17 +66,17 @@ WORKFLOW_NOTE = ('Editing here changes the record directly. To approve or reject
                  'use the approval pages so balances and notifications are handled.')
 
 SECTIONS = [
-    Section('organisation', 'Organisation', 'Organisation', ADMIN_VIEW, HR, [
+    Section('organisation', 'Employee Master', 'Employee Master', ADMIN_VIEW, HR, [
         Entry('employees.Employee', 'Employee Master (all fields)', 'fa-id-card'),
+        Entry('employees.EmergencyContact', 'Emergency Contacts', 'fa-phone'),
+        Entry('employees.EmployeeBank', 'Bank Accounts', 'fa-building-columns'),
+        Entry('employees.EmployeeStatutory', 'Statutory Details (PF, ESI, PAN)', 'fa-scale-balanced'),
         Entry('employees.CostCenter', 'Cost Centres', 'fa-coins'),
         Entry('employees.Department', 'Departments', 'fa-sitemap', sidebar=False),
         Entry('employees.Designation', 'Designations', 'fa-id-badge', sidebar=False),
         Entry('employees.Location', 'Locations', 'fa-location-dot', sidebar=False),
     ]),
     Section('employee_records', 'Employee Records', 'Employee Records', ADMIN_VIEW, HR, [
-        Entry('employees.EmergencyContact', 'Emergency Contacts', 'fa-phone'),
-        Entry('employees.EmployeeBank', 'Bank Accounts', 'fa-building-columns'),
-        Entry('employees.EmployeeStatutory', 'Statutory Details (PF, ESI, PAN)', 'fa-scale-balanced'),
         Entry('employees.EmployeeFamily', 'Family Members', 'fa-people-roof'),
         Entry('employees.EmployeeEducation', 'Education', 'fa-graduation-cap'),
         Entry('employees.EmployeeExperience', 'Work Experience', 'fa-briefcase'),
