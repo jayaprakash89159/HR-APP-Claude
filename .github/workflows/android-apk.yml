@@ -1,0 +1,67 @@
+# ================================================================
+# WorkSphere HR - build the Android APK on GitHub (no Android Studio needed)
+# Actions -> "Android APK" -> Run workflow -> enter the server address.
+# When it finishes, download "worksphere-hr-apk" from the run's Artifacts.
+# ================================================================
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Server address the app talks to (https, no trailing slash)'
+        required: true
+        default: 'https://16-179-101-227.sslip.io'
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check the address
+        env:
+          URL: ${{ inputs.api_base_url }}
+        run: |
+          case "$URL" in
+            https://*) ;;
+            *) echo "Use an https:// address - phones block camera/location and plain http traffic."; exit 1 ;;
+          esac
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build release APK
+        env:
+          URL: ${{ inputs.api_base_url }}
+        run: flutter build apk --release --dart-define=API_BASE_URL="${URL%/}"
+
+      - name: Name the file
+        run: |
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk "out/WorkSphereHR-$(date +%Y%m%d)-${GITHUB_SHA::7}.apk"
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worksphere-hr-apk
+          path: mobile/out/*.apk
+          retention-days: 30
